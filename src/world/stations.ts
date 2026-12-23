@@ -1,4 +1,4 @@
-import { projects } from '@/lib/projects';
+import { RIDE_PROJECTS } from './rides';
 import { HIDDEN_ISLAND, ISLAND, PASS, S } from './terrain';
 import { milestones } from '@/lib/milestones';
 import { EMAIL, LINKEDIN_URL } from '@/lib/site';
@@ -359,26 +359,25 @@ export const EGGS: [number, number][] = [
 
 /* -------------------------------------------------------------- estações */
 
-const projectStations: Station[] = projects.map((project, index) => {
+const projectStations: Station[] = RIDE_PROJECTS.map(({ project, text, image, game }, index) => {
   const { plaza: _plaza, bx, bz, x, z, ...ride } = RIDES[index % RIDES.length];
   void _plaza;
-  const [name, ...rest] = project.title.split(' - ');
   const actions: StationAction[] = [{ label: ride.on, run: 'ride' }];
-  if (project.game) actions.push({ label: 'Jogar agora', run: 'game' });
+  if (game) actions.push({ label: 'Jogar agora', run: 'game' });
   actions.push({ label: 'Ver projeto', href: project.link });
   if (project.repo) actions.push({ label: 'Código', href: project.repo });
   return {
     id: `projeto-${index}`,
     kind: 'project',
-    label: name,
+    label: project.name,
     bx,
     bz,
     x,
     z,
-    title: name,
-    subtitle: `${ride.name} · ${rest.join(' - ') || 'Projeto'}`,
-    text: project.description,
-    image: project.image ?? project.poster,
+    title: project.name,
+    subtitle: `${ride.name} · ${project.tagline}`,
+    text,
+    image,
     tags: project.tags,
     actions,
     ride,
@@ -415,8 +414,8 @@ export const STATIONS: Station[] = [
     label: 'Bem-vindo',
     ...place(S(5.6), S(70), S(0.5), S(70), 2.8),
     title: 'Bem-vindo ao Sítio do David!',
-    subtitle: 'Desenvolvedor Full-Stack',
-    text: 'Oi! Eu sou o David, desenvolvedor full-stack apaixonado por automação e IA. Este sítio é o meu portfólio: desça a colina, atravesse o riacho e visite cada ponto roxo. Cada projeto meu virou um brinquedo no parque. Dá pra montar nos bichos, dirigir o bugue, remar no lago e procurar os ovos de ouro escondidos.',
+    subtitle: 'Engenheiro de software',
+    text: 'Oi! Eu sou o David, engenheiro de software apaixonado por automação e IA. Este sítio é o meu portfólio: desça a colina, atravesse o riacho e visite cada ponto roxo. Cada projeto meu virou um brinquedo no parque. Dá pra montar nos bichos, dirigir o bugue, remar no lago e procurar os ovos de ouro escondidos.',
     tags: ['Vue & React', 'Python', 'Automação', 'Agentes de IA'],
   },
   {
@@ -425,7 +424,7 @@ export const STATIONS: Station[] = [
     label: 'Casa do David',
     ...place(S(-17), S(-24), S(0), S(-8), 6),
     title: 'Apresentação',
-    subtitle: 'Software Engineer na GRV Software',
+    subtitle: 'Engenheiro de software na GRV Software',
     text: 'Comecei consertando rede e servidor e hoje lidero o módulo financeiro de um ERP: contas a pagar e receber, faturamento, fluxo de caixa e conciliação bancária. Nas horas vagas eu crio agentes de IA, automações e jogos. Sou bacharel em Ciência da Computação e estou na pós em Agentes de IA na FIAP.',
     tags: ['2+ anos de experiência', '10+ projetos entregues'],
   },
@@ -450,7 +449,7 @@ export const STATIONS: Station[] = [
     ...place(S(-30), S(-14), S(-12), S(-10), 3.4),
     title: 'Cafezinho no fogão a lenha',
     subtitle: 'Combustível de desenvolvedor',
-    text: 'Todo código deste sítio foi movido a café passado no coador. No site tem um café-o-metro onde dá pra me pagar um cafezinho virtual (de graça, prometo).',
+    text: 'Todo código deste sítio foi movido a café passado no coador. Puxe um banco: o cafezinho aqui é por conta da casa.',
   },
   {
     id: 'github',

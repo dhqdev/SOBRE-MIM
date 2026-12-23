@@ -1,7 +1,7 @@
 /**
  * Mural do "git push": as mensagens que os visitantes deixam no terminal do
- * hero. Quem guarda é a função em /api/pushes; aqui fica só o cliente e um
- * aviso simples para o mural da seção GitHub atualizar na hora do push.
+ * laboratório. Quem guarda é a função em /api/pushes; aqui fica só o cliente e
+ * um aviso simples para o mural atualizar na hora do push.
  */
 
 export interface VisitorPush {

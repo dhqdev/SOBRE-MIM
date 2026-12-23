@@ -1,40 +1,33 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Terminal } from 'lucide-react';
+import { usePage } from '@/hooks/usePage';
+import { PAGES } from '@/lib/seo';
 
 const NotFound = () => {
-  const location = useLocation();
-
-  useEffect(() => {
-    console.error('Erro 404: rota inexistente acessada:', location.pathname);
-  }, [location.pathname]);
+  const { pathname } = useLocation();
+  // O HTML desta página serve para qualquer endereço errado, então o endereço só entra depois.
+  const [address, setAddress] = useState('');
+  usePage(PAGES.notFound);
+  useEffect(() => setAddress(pathname), [pathname]);
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-background px-6">
-      <div className="text-center max-w-lg">
-        <div className="inline-flex items-center gap-2 px-4 py-2 mb-8 rounded-full border border-white/10 bg-white/[0.03] font-mono text-sm text-muted-foreground">
-          <Terminal className="w-4 h-4 text-accent" aria-hidden="true" />
-          <span>
-            cd {location.pathname} → <span className="text-destructive">no such file or directory</span>
-          </span>
-        </div>
-
-        <h1 className="text-7xl md:text-8xl font-semibold tracking-tight mb-4 text-foreground">
-          404
-        </h1>
-
-        <p className="text-xl text-foreground mb-3">Essa página não existe.</p>
-        <p className="text-muted-foreground mb-10">
-          O link pode estar quebrado ou a página foi movida. Que tal voltar ao início e dar uma
-          olhada nos projetos?
-        </p>
-
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-medium transition-transform duration-300 hover:-translate-y-0.5"
-        >
-          <Home className="w-4 h-4" aria-hidden="true" />
-          Voltar para o início
+    <main className="wrap flex min-h-screen flex-col items-start justify-center py-16 text-lg">
+      <p className="text-[23px] font-semibold tracking-[-0.04em]">
+        david<span className="text-accent">.</span>
+      </p>
+      <h1 className="mt-8 text-[clamp(42px,6.1vw,88px)] font-semibold leading-[1.02] tracking-[-0.045em]">
+        Essa página não existe.
+      </h1>
+      <p className="mt-5 max-w-[600px] text-pretty text-muted-foreground">
+        O endereço <span className="break-all font-mono text-base text-foreground">{address || 'digitado'}</span>{' '}
+        pode ter mudado ou ter sido escrito errado.
+      </p>
+      <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-3">
+        <Link to={PAGES.home.path} className="btn">
+          Ir para o início
+        </Link>
+        <Link to={PAGES.world.path} className="link-line">
+          Passear no sítio 3D
         </Link>
       </div>
     </main>

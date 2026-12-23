@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ArrowRight, ArrowUpRight, X } from 'lucide-react';
-import { scrollToSection } from '@/lib/site';
+import { Link } from 'react-router-dom';
 
 interface Experience {
   title: string;
@@ -39,9 +39,9 @@ interface ExperiencesPanelProps {
 }
 
 /**
- * Painel das experiências. No notebook abre como gaveta à direita; no celular
- * sobe de baixo como uma folha, com a lista rolando dentro dele. O gatilho
- * vive na Navbar; aqui só chega o estado.
+ * Painel dos eventos. No notebook abre como gaveta à direita; no celular
+ * sobe de baixo como uma folha, com a lista rolando dentro dele. Quem abre é a
+ * seção Trajetória ou a paleta; aqui só chega o estado.
  */
 const ExperiencesPanel = ({ isOpen, onClose }: ExperiencesPanelProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -67,11 +67,6 @@ const ExperiencesPanel = ({ isOpen, onClose }: ExperiencesPanelProps) => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  const goToTimeline = () => {
-    onClose();
-    window.setTimeout(() => scrollToSection('trajetoria'), 350);
-  };
-
   return (
     <>
       <div
@@ -91,27 +86,28 @@ const ExperiencesPanel = ({ isOpen, onClose }: ExperiencesPanelProps) => {
         tabIndex={-1}
         // `inert` tira o painel fechado da ordem de tabulação e do leitor de tela.
         {...(!isOpen && { inert: '' })}
-        className={`fixed inset-x-0 bottom-0 z-[80] flex h-[88dvh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-background outline-none transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[440px] md:rounded-none md:border-l md:border-t-0 ${
-          isOpen ? 'translate-x-0 translate-y-0' : 'translate-y-full md:translate-x-full md:translate-y-0'
+        className={`fixed inset-x-0 bottom-0 z-[80] flex h-[88dvh] flex-col overflow-hidden rounded-t-3xl border-t bg-background outline-none transition-[transform,visibility] duration-500 ease-suave md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[440px] md:rounded-none md:border-l md:border-t-0 ${
+          isOpen
+            ? 'translate-x-0 translate-y-0'
+            : 'invisible translate-y-full md:translate-x-full md:translate-y-0'
         }`}
       >
         {/* Alça (só no celular) */}
         <div className="flex justify-center pt-3 md:hidden" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-white/15" />
+          <span className="h-1 w-10 rounded-full bg-border" />
         </div>
 
-        <header className="flex items-start justify-between gap-4 border-b border-border px-6 pb-5 pt-4 md:px-8 md:pt-8">
+        <header className="flex items-start justify-between gap-4 border-b px-6 pb-5 pt-4 md:px-8 md:pt-8">
           <div>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">Experiências</p>
-            <h2 id="titulo-experiencias" className="mt-2 text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
-              Onde eu <span className="text-muted-foreground/60">estive.</span>
+            <h2 id="titulo-experiencias" className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+              Eventos
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar experiências"
-            className="-mr-2 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+            aria-label="Fechar eventos"
+            className="-mr-2 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -125,7 +121,7 @@ const ExperiencesPanel = ({ isOpen, onClose }: ExperiencesPanelProps) => {
             {experiences.map((experience) => (
               <li key={experience.title}>
                 <article>
-                  <div className="overflow-hidden rounded-xl border border-white/[0.06]">
+                  <div className="overflow-hidden rounded-xl border">
                     <img
                       src={experience.image}
                       alt={experience.imageAlt}
@@ -159,14 +155,14 @@ const ExperiencesPanel = ({ isOpen, onClose }: ExperiencesPanelProps) => {
             ))}
           </ol>
 
-          <button
-            type="button"
-            onClick={goToTimeline}
-            className="group mt-12 flex w-full items-center justify-between rounded-xl border border-border px-4 py-3.5 text-left text-sm text-muted-foreground transition-colors hover:border-accent/40 hover:text-foreground"
+          <Link
+            to="/#trajetoria"
+            onClick={onClose}
+            className="group mt-12 flex w-full items-center justify-between rounded-xl border px-4 py-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
-            Ver a trajetória completa
+            Ver a trajetória
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </button>
+          </Link>
         </div>
       </div>
     </>

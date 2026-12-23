@@ -1,5 +1,5 @@
 /**
- * Dados do GitHub do David para a seção GitHub, o terminal e o mapa do código.
+ * Dados do GitHub do David para o laboratório: terminal, mapa do código e commits.
  *
  * Antes cada visitante chamava a API pública direto do navegador, que só
  * aceita 60 requisições por hora por IP e falhava com facilidade. Aqui a
@@ -15,8 +15,24 @@
 const USER = 'dhqdev';
 const API = 'https://api.github.com';
 const CONTRIBUTIONS_API = `https://github-contributions-api.jogruber.de/v4/${USER}?y=last`;
-/** Repositórios que já aparecem na seção de projetos (igual ao src/lib/github.ts). */
-const FEATURED_REPOS = ['meta-bot', 'projeto_flappybird', 'bci-on1'];
+/** Repositórios que já aparecem na página inicial (igual ao src/lib/github.ts). */
+const FEATURED_REPOS = [
+  'comandou',
+  'manutencao-ativos',
+  'meta-bot',
+  'postop',
+  'winmac',
+  'netpet',
+  'memora',
+  'home',
+  'bubu',
+  'wii',
+  'projeto_flappybird',
+  'encontro-com-deus',
+  'bci-on1',
+];
+/** Repositórios que não aparecem no site, nem no mapa nem nos commits (igual ao src/lib/github.ts). */
+const HIDDEN_REPOS = ['auto_work', 'vision', 'ovion', 'afiliado'];
 const TOKEN = process.env.GITHUB_TOKEN;
 
 interface ApiUser {
@@ -99,7 +115,9 @@ export async function GET() {
       github<ApiRepo[]>(`/users/${USER}/repos?per_page=100&sort=pushed`),
       contributions(),
     ]);
-    const ownRepos = apiRepos.filter((repo) => !repo.fork && !repo.archived);
+    const ownRepos = apiRepos.filter(
+      (repo) => !repo.fork && !repo.archived && !HIDDEN_REPOS.includes(repo.name.toLowerCase()),
+    );
 
     // Commits recentes: os últimos de cada um dos 4 repositórios mexidos por último.
     const commitLists = await Promise.all(

@@ -11,11 +11,27 @@ export const GITHUB_URL = `https://github.com/${GITHUB_USER}`;
 
 const API = 'https://api.github.com';
 const CONTRIBUTIONS_API = `https://github-contributions-api.jogruber.de/v4/${GITHUB_USER}?y=last`;
-const CACHE_KEY = 'github-cache-v2';
+const CACHE_KEY = 'github-cache-v3';
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
-/** Repositórios que já aparecem na seção de projetos. */
-const FEATURED_REPOS = ['meta-bot', 'projeto_flappybird', 'bci-on1'];
+/** Repositórios que já aparecem na página inicial (igual ao api/github.ts). */
+const FEATURED_REPOS = [
+  'comandou',
+  'manutencao-ativos',
+  'meta-bot',
+  'postop',
+  'winmac',
+  'netpet',
+  'memora',
+  'home',
+  'bubu',
+  'wii',
+  'projeto_flappybird',
+  'encontro-com-deus',
+  'bci-on1',
+];
+/** Repositórios que não aparecem no site, nem no mapa nem nos commits. */
+const HIDDEN_REPOS = ['auto_work', 'vision', 'ovion', 'afiliado'];
 
 export interface GitHubProfile {
   login: string;
@@ -150,7 +166,7 @@ const toRepo = (repo: ApiRepo): GitHubRepo => ({
 let inFlight: Promise<GitHubData> | null = null;
 
 /**
- * O hero e a seção do GitHub pedem os dados ao mesmo tempo; os dois recebem a
+ * O terminal e os gráficos do GitHub pedem os dados ao mesmo tempo; os dois recebem a
  * mesma promessa, então a API é chamada uma vez só.
  */
 export const fetchGitHubData = (): Promise<GitHubData> => {
@@ -199,7 +215,9 @@ const loadFromBrowser = async (): Promise<GitHubData> => {
     fetchContributions(),
   ]);
 
-  const ownRepos = apiRepos.filter((repo) => !repo.fork && !repo.archived);
+  const ownRepos = apiRepos.filter(
+    (repo) => !repo.fork && !repo.archived && !HIDDEN_REPOS.includes(repo.name.toLowerCase()),
+  );
 
   // Commits recentes: os últimos de cada um dos 4 repositórios mexidos por último.
   const commitLists = await Promise.all(
@@ -279,3 +297,12 @@ export const LANGUAGE_COLORS: Record<string, string> = {
   PHP: '#4F5D95',
   'Jupyter Notebook': '#DA5B0B',
 };
+
+/** Intensidade do roxo para cada nível de contribuição (0 a 4). */
+export const LEVEL_COLORS = [
+  'hsl(var(--foreground) / 0.08)',
+  'hsl(var(--accent) / 0.3)',
+  'hsl(var(--accent) / 0.5)',
+  'hsl(var(--accent) / 0.75)',
+  'hsl(var(--accent))',
+];

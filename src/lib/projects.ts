@@ -1,88 +1,229 @@
-import { Calendar, Bot, Wallet, Gamepad2, MessagesSquare, CandlestickChart } from 'lucide-react';
+/** Fundo do cartão de cada projeto. As cores ficam no index.css, em --tint-*. */
+export type Tint = 'laranja' | 'lilas' | 'verde' | 'azul' | 'noite';
 
 export interface Project {
-  title: string;
-  /** Uma linha só, pra lista de projetos. */
+  name: string;
+  /** Duas ou três palavras: aparece na paleta (Ctrl K), no terminal e no sítio. */
+  tagline: string;
+  /** A frase que aparece na página. */
   summary: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
   link: string;
   /** Repositório do código, quando o link principal é o produto no ar. */
   repo?: string;
-  /** Tem versão jogável no site (abre o FlappyGame). */
-  game?: boolean;
-  /** Selo no canto da imagem, ex.: "Novo". */
-  badge?: string;
   tags: string[];
-  image?: string;
-  video?: string;
-  poster?: string;
 }
 
-export const projects: Project[] = [
+export interface Shot {
+  /** Nome da aba; só faz falta quando o projeto tem mais de uma tela. */
+  label: string;
+  src: string;
+  /** A mesma tela no tema escuro, quando o projeto tem uma. */
+  dark?: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
+export interface FeaturedProject extends Project {
+  tint: Tint;
+  shots: Shot[];
+  /** Largura da tela dentro do cartão, em px. */
+  shotWidth?: number;
+  /** Mostra o ícone do sistema no lugar da tela, enquanto não há captura. */
+  iconOnly?: boolean;
+}
+
+/** Projetos em destaque. O primeiro ocupa a largura toda e pode ter várias telas. */
+export const featuredProjects: FeaturedProject[] = [
   {
-    title: 'Meta-Bot - Escritório de trading com IA',
-    summary: '8 agentes de IA que leem notícias, controlam o risco e operam juntos no MetaTrader 5.',
-    description:
-      'Um escritório de trading em pixel-art onde 8 agentes de IA trabalham juntos: a Nina lê as notícias, a Rita vigia o risco, a Estela testa estratégias, o Gustavo gerencia o plano e o Caio executa as ordens no MetaTrader 5. Eles conversam entre si, fazem reunião diária às 19h e aprendem com os próprios resultados. São 18 estratégias, backtest honesto (com slippage e comissão), conta simulada com preços reais e app PWA para acompanhar pelo celular.',
-    icon: CandlestickChart,
+    name: 'Comandou',
+    tagline: 'Sistema para restaurantes',
+    summary:
+      'Sistema completo para restaurantes: pedidos, salão, cozinha, caixa e nota fiscal. Continua vendendo sem internet.',
+    link: 'https://github.com/dhqdev/comandou',
+    tags: ['Restaurantes', 'PDV', 'Nota fiscal'],
+    tint: 'laranja',
+    shots: [
+      {
+        label: 'Pedidos',
+        src: '/media/projects/comandou-pdv.webp',
+        dark: '/media/projects/comandou-pdv-escuro.webp',
+        alt: 'Tela de pedidos do Comandou, com mesas em cima e pedidos por etapa embaixo',
+        width: 1440,
+        height: 900,
+      },
+      {
+        label: 'Salão',
+        src: '/media/projects/comandou-salao.webp',
+        alt: 'Mapa do salão do Comandou, com mesas livres e ocupadas',
+        width: 1440,
+        height: 900,
+      },
+      {
+        label: 'Cozinha',
+        src: '/media/projects/comandou-cozinha.webp',
+        alt: 'Fila da cozinha do Comandou, em três colunas',
+        width: 1440,
+        height: 900,
+      },
+      {
+        label: 'Financeiro',
+        src: '/media/projects/comandou-financeiro.webp',
+        alt: 'Financeiro do Comandou, com saldo do mês e gráfico',
+        width: 1440,
+        height: 900,
+      },
+    ],
+  },
+  {
+    name: 'MeuPlanejai',
+    tagline: 'Assistente pessoal no WhatsApp',
+    summary:
+      'Assistente pessoal no WhatsApp: anota gastos, marca lembretes e pesquisa na internet com um time de agentes de IA.',
+    link: 'https://meuplanejai.com/',
+    tags: ['SaaS', 'WhatsApp', 'Agentes de IA'],
+    tint: 'lilas',
+    shotWidth: 980,
+    shots: [
+      {
+        label: 'Painel',
+        src: '/media/projects/meuplanejai.webp',
+        alt: 'Painel do MeuPlanejai, com gastos do mês, agenda e a conversa no WhatsApp',
+        width: 1600,
+        height: 686,
+      },
+    ],
+  },
+  {
+    name: 'Tekvosoft Chat',
+    tagline: 'Atendimento via WhatsApp',
+    summary: 'Vários atendentes no mesmo número de WhatsApp, com filas, chatbot de IA e kanban.',
+    // chat.tekvosoft.com não respondeu em 23/12/2026. Quando o endereço certo
+    // estiver confirmado, ele entra em `link` e o repositório vai para `repo`.
+    link: 'https://github.com/tekvosoft-chat/tekvosoft',
+    tags: ['Node.js', 'TypeScript', 'React', 'WhatsApp', 'Socket.IO'],
+    tint: 'verde',
+    shots: [
+      {
+        label: 'Conversas',
+        src: '/media/projects/tekvosoft-chat-tela.webp',
+        alt: 'Caixa de conversas do Tekvosoft Chat, com lista de clientes e uma conversa aberta',
+        width: 998,
+        height: 648,
+      },
+    ],
+  },
+  {
+    name: 'Manutenção de Ativos',
+    tagline: 'Gestão de manutenção',
+    summary:
+      'Ativos, custos e manutenções preventivas, com alertas de vencimento, relatório em PDF e assinatura por Pix.',
+    link: 'https://github.com/dhqdev/manutencao-ativos',
+    tags: ['Gestão', 'Manutenção', 'Pix'],
+    tint: 'azul',
+    iconOnly: true,
+    shots: [
+      {
+        label: 'Ícone',
+        src: '/media/projects/manutencao-ativos.webp',
+        alt: 'Ícone do sistema de manutenção de ativos',
+        width: 320,
+        height: 320,
+      },
+    ],
+  },
+  {
+    name: 'Meta-Bot',
+    tagline: 'Escritório de trading com IA',
+    summary:
+      'Escritório de trading com oito agentes de IA que leem notícias, controlam o risco e operam no MetaTrader 5.',
     link: 'https://github.com/dhqdev/meta-bot',
     tags: ['Python', 'FastAPI', 'React', 'Agentes de IA', 'MetaTrader 5'],
-    image: '/media/projects/meta-bot.webp',
-    badge: 'Novo',
-  },
-  {
-    title: 'Tekvosoft Chat - Atendimento via WhatsApp',
-    summary: 'Vários atendentes no mesmo WhatsApp, com chatbot de IA, filas e kanban. Já em produção.',
-    description:
-      'Plataforma de atendimento com CRM e helpdesk: vários atendentes no mesmo número de WhatsApp, filas, chatbot com pipeline de IA, kanban, campanhas e agendamentos, tudo em tempo real. É multiempresa, roda em Docker e já está em produção.',
-    icon: MessagesSquare,
-    link: 'https://chat.tekvosoft.com/',
-    repo: 'https://github.com/tekvosoft-chat/tekvosoft',
-    tags: ['Node.js', 'TypeScript', 'React', 'WhatsApp', 'Socket.IO'],
-    image: '/media/projects/tekvosoft-chat.webp',
-    badge: 'Em produção',
-  },
-  {
-    title: 'Flappy Bird IA',
-    summary: '50 passarinhos com rede neural e algoritmo genético aprendendo a jogar sozinhos.',
-    description:
-      '🤖 Ensinei uma IA a zerar o Flappy Bird — e ela aprendeu sozinha! Criei um experimento em Python onde 50 passarinhos-IA jogam Flappy Bird ao mesmo tempo. Eles evoluem, cruzam genes, sofrem mutação e ficam cada vez mais inteligentes. Depois de algumas gerações, começam a dominar o jogo com uma precisão absurda. Usei Algoritmo Genético, Rede Neural (4-5-1), Python + Pygame + NumPy. Resultado? Aprendizado 100% autônomo, zero jogadas humanas.',
-    icon: Gamepad2,
-    link: 'https://github.com/dhqdev/Projeto_FlappyBird',
-    tags: ['Python', 'IA', 'Algoritmo Genético', 'Rede Neural'],
-    video: '/media/flappy-bird-ai.mp4',
-    poster: '/media/flappy-bird-poster.webp',
-    game: true,
-  },
-  {
-    title: 'MeuPlanejai - Gestão financeira',
-    summary: 'SaaS de finanças que mostra pra onde vai o seu dinheiro e acompanha suas metas.',
-    description:
-      'Um software SaaS de gestão financeira desenvolvido para todo tipo de cliente que deseja ter um maior controle sobre o que gasta.',
-    icon: Wallet,
-    link: 'https://meuplanejai.com/',
-    tags: ['SaaS', 'Gestão Financeira', 'Web App'],
-    image: '/media/projects/planejai.webp',
-  },
-  {
-    title: 'Encontro com Deus',
-    summary: 'Site do retiro com inscrição online e um assistente de IA que conversa e aconselha.',
-    description:
-      'Site oficial do retiro espiritual Encontro com Deus - Um ministério de transformação dedicado a promover experiências profundas de renovação espiritual, cura e reconexão com Deus. TypeScript e React, com inteligência artificial que conversa e aconselha a pessoa.',
-    icon: Calendar,
-    link: 'https://encontro-com-deus.vercel.app/',
-    tags: ['React', 'TypeScript', 'IA'],
-    image: '/media/projects/encontro-com-deus.webp',
-  },
-  {
-    title: 'BCI-ON1 - Automação Servopa',
-    summary: 'Robô que dá os lances no Servopa nos dias 8 e 16 e avisa cada cliente no WhatsApp.',
-    description:
-      'O BCI-ON1 é um sistema de automação desenvolvido para simplificar e automatizar processos de licitação no portal Servopa. O sistema realiza login automático, extrai protocolos do Todoist, envia lances e notifica clientes via WhatsApp nos dias 8 e 16 de cada mês.',
-    icon: Bot,
-    link: 'https://github.com/dhqdev/bci-on1?tab=readme-ov-file',
-    tags: ['Automação', 'Python', 'Selenium'],
-    image: '/media/projects/bci-on1.webp',
+    tint: 'noite',
+    shots: [
+      {
+        label: 'Escritório',
+        src: '/media/projects/meta-bot-tela.webp',
+        alt: 'Escritório em pixel art do Meta-Bot, com os agentes trabalhando e a conversa ao lado',
+        width: 1440,
+        height: 900,
+      },
+    ],
   },
 ];
+
+/** A lista "Mais projetos": uma linha para cada. */
+export const moreProjects: Project[] = [
+  {
+    name: 'PostOp',
+    tagline: 'Vídeos para o TikTok',
+    summary: 'Cria vídeos verticais e publica no TikTok, com cortes por IA.',
+    link: 'https://github.com/dhqdev/postop',
+    tags: ['Vídeo', 'TikTok', 'IA'],
+  },
+  {
+    name: 'WinMac',
+    tagline: 'Visual de Mac no Windows',
+    summary: 'Dá cara de Mac ao Windows: dock, barra de menus e widgets.',
+    link: 'https://github.com/dhqdev/winmac',
+    tags: ['Windows', 'Desktop'],
+  },
+  {
+    name: 'NetPet',
+    tagline: 'Rede social de pets',
+    summary: 'Rede social em que o perfil é do pet, com serviços por perto.',
+    link: 'https://github.com/dhqdev/netpet',
+    tags: ['Rede social', 'Pets'],
+  },
+  {
+    name: 'Memora',
+    tagline: 'Diário com IA',
+    summary: 'Diário para celular com uma companheira de IA que responde.',
+    link: 'https://github.com/dhqdev/memora',
+    tags: ['Celular', 'IA'],
+  },
+  {
+    name: 'Casa 43',
+    tagline: 'Casa em 3D',
+    summary: 'Passeio em 3D por uma casa inteira, feito a partir da planta.',
+    link: 'https://github.com/dhqdev/home',
+    tags: ['3D'],
+  },
+  {
+    name: 'Bubu',
+    tagline: 'Bichinho virtual',
+    summary: 'Bichinho virtual com rede neural própria, que aprende com você.',
+    link: 'https://github.com/dhqdev/Bubu',
+    tags: ['Rede neural', 'IA'],
+  },
+  {
+    name: 'OpenWii',
+    tagline: 'Celular vira controle',
+    summary: 'Jogos no computador, com o celular no lugar do controle.',
+    link: 'https://github.com/dhqdev/Wii',
+    tags: ['Jogos', 'Celular'],
+  },
+  {
+    name: 'Flappy Bird IA',
+    tagline: 'IA que aprende a jogar',
+    summary: 'Cinquenta passarinhos que aprendem a jogar sozinhos.',
+    link: 'https://github.com/dhqdev/Projeto_FlappyBird',
+    tags: ['Python', 'IA', 'Algoritmo Genético', 'Rede Neural'],
+  },
+  {
+    name: 'Encontro com Deus',
+    tagline: 'Site de retiro',
+    summary: 'Site do retiro, com inscrição online e assistente de IA.',
+    link: 'https://encontro-com-deus.vercel.app/',
+    tags: ['React', 'TypeScript', 'IA'],
+  },
+  {
+    name: 'BCI-ON1',
+    tagline: 'Automação Servopa',
+    summary: 'Robô que envia lances no Servopa e avisa o cliente no WhatsApp.',
+    link: 'https://github.com/dhqdev/bci-on1',
+    tags: ['Automação', 'Python', 'Selenium'],
+  },
+];
+
+export const projects: Project[] = [...featuredProjects, ...moreProjects];

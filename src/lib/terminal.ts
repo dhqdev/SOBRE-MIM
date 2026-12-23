@@ -1,6 +1,7 @@
 import { projects } from './projects';
 import { buildWhatsAppUrl } from './contact';
-import { EMAIL, LINKS, SECTIONS } from './site';
+import { PAGES } from './seo';
+import { EMAIL, LINKS, SECTIONS, sectionUrl } from './site';
 import { GREETINGS, periodOf } from './period';
 
 export type Tone = 'muted' | 'ok' | 'accent' | 'error' | 'text';
@@ -18,12 +19,19 @@ export type TerminalAction =
   | { type: 'clear' }
   | { type: 'push' }
   | { type: 'log' }
-  | { type: 'scroll'; to: string }
+  /** Vai para outra página ou seção do site. */
+  | { type: 'go'; to: string }
   | { type: 'open'; url: string }
   | { type: 'download' }
   | { type: 'confetti' }
-  | { type: 'palette' }
-  | { type: 'game' };
+  | { type: 'palette' };
+
+/** O que o terminal sabe sobre o site na hora de responder. */
+export interface TerminalContext {
+  history: string[];
+  /** O mural está ligado e guarda recados. */
+  wallOpen: boolean;
+}
 
 export interface CommandResult {
   lines: OutLine[];
@@ -44,8 +52,8 @@ const HELP: [string, string][] = [
   ['cv', 'baixa o currículo'],
   ['git push', 'deixa um recado no mural'],
   ['git log', 'meus últimos commits'],
-  ['jogar', 'flappy bird com ranking'],
-  ['hora', 'por que o site mudou de cor?'],
+  ['jogar', 'flappy bird, no sítio 3D'],
+  ['hora', 'que horas são por aí?'],
   ['menu', 'abre a paleta (Ctrl K)'],
   ['clear', 'limpa a tela'],
 ];
@@ -89,8 +97,6 @@ const FILES: Record<string, string> = {
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-const projectName = (title: string) => title.split(' - ')[0];
-
 const findSection = (name: string) =>
   SECTIONS.find((section) => section.id === name || (section.aliases as readonly string[]).includes(name));
 
@@ -104,11 +110,16 @@ const notFound = (command: string): CommandResult => ({
   ],
 });
 
-const commands: Record<string, (args: string[], raw: string, history: string[]) => CommandResult> = {
-  help: () => ({
+const WALL_CLOSED: OutLine[] = [
+  { text: 'o mural está desligado agora, então seu recado não seria salvo.', tone: 'muted' },
+  { text: 'mandar o recado pelo WhatsApp ↗', tone: 'accent', href: LINKS.whatsapp },
+];
+
+const commands: Record<string, (args: string[], raw: string, context: TerminalContext) => CommandResult> = {
+  help: (_args, _raw, { wallOpen }) => ({
     lines: [
       { text: 'comandos disponíveis:', tone: 'muted' },
-      ...HELP.map(([text, value]) => ({ text, value, tone: 'accent' as Tone })),
+      ...HELP.filter(([text]) => wallOpen || text !== 'git push').map(([text, value]) => ({ text, value, tone: 'accent' as Tone })),
       {
         text: 'dica: tab completa, ↑ ↓ navegam no histórico. tem segredos também 👀',
         tone: 'muted',
@@ -120,7 +131,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     lines: [
       { text: 'david fernandes', tone: 'text' },
       {
-        text: 'software engineer na GRV Software · campinas, sp',
+        text: 'engenheiro de software na GRV Software · campinas, sp',
         tone: 'muted',
       },
       {
@@ -147,7 +158,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
   sobre: () => ({
     lines: [
       {
-        text: 'full-stack apaixonado por transformar problema difícil em solução simples.',
+        text: 'engenheiro de software que gosta de transformar problema difícil em solução simples.',
         tone: 'text',
       },
       {
@@ -165,13 +176,13 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
   projetos: () => ({
     lines: [
       ...projects.map((project, index) => ({
-        text: `${index + 1}  ${projectName(project.title)}`,
-        value: project.title.split(' - ')[1] ?? project.tags.slice(0, 2).join(' · '),
+        text: `${index + 1}  ${project.name}`,
+        value: project.tagline,
         href: project.link,
         tone: 'text' as Tone,
       })),
       {
-        text: 'open <n> abre um projeto · cd projetos rola até eles',
+        text: 'open <n> abre um projeto · cd projetos mostra as telas',
         tone: 'muted',
       },
     ],
@@ -184,7 +195,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
         lines: [{ text: 'uso: open <número ou nome do projeto>', tone: 'muted' }],
       };
     const byIndex = projects[Number(query) - 1];
-    const project = byIndex ?? projects.find((item) => normalize(item.title).includes(query));
+    const project = byIndex ?? projects.find((item) => normalize(item.name).includes(query));
     if (!project)
       return {
         lines: [
@@ -197,7 +208,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     return {
       lines: [
         {
-          text: `abrindo ${projectName(project.title)} ↗`,
+          text: `abrindo ${project.name} ↗`,
           tone: 'ok',
           href: project.link,
         },
@@ -263,11 +274,11 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     action: { type: 'download' },
   }),
 
-  ls: (args) => {
-    if (args[0] === 'projetos' || args[0] === 'projetos/') return commands.projetos([], '', []);
+  ls: (args, _raw, context) => {
+    if (args[0] === 'projetos' || args[0] === 'projetos/') return commands.projetos([], '', context);
     return {
       lines: [
-        { text: 'projetos/   trajetoria/   mural/', tone: 'accent' },
+        { text: 'projetos/   trajetoria/   github/', tone: 'accent' },
         {
           text: 'sobre.md    stack.txt     contato.txt    cv.pdf',
           tone: 'text',
@@ -276,7 +287,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     };
   },
 
-  cat: (args, raw, history) => {
+  cat: (args, raw, context) => {
     const file = args[0];
     if (!file)
       return {
@@ -296,12 +307,12 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
       return {
         lines: [{ text: `cat: ${file}: arquivo não encontrado`, tone: 'error' }],
       };
-    return commands[target]([], raw, history);
+    return commands[target]([], raw, context);
   },
 
   cd: (args) => {
     const raw = (args[0] ?? '~').replace(/\/$/, '');
-    const name = raw === '~' || raw === '..' || raw === '/' ? 'home' : raw;
+    const name = raw === '~' || raw === '..' || raw === '/' ? 'inicio' : raw;
     const section = findSection(name);
     if (!section) {
       return {
@@ -309,7 +320,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
           { text: `cd: ${raw}: diretório não encontrado`, tone: 'error' },
           {
             text: `tente: ${SECTIONS.slice(1)
-              .map((item) => item.aliases[0])
+              .map((item) => item.id)
               .join(' · ')}`,
             tone: 'muted',
           },
@@ -318,13 +329,13 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     }
     return {
       lines: [{ text: `→ ${section.label}`, tone: 'ok' }],
-      action: { type: 'scroll', to: section.id },
+      action: { type: 'go', to: sectionUrl(section) },
     };
   },
 
-  git: (args) => {
+  git: (args, _raw, { wallOpen }) => {
     const sub = args[0];
-    if (sub === 'push') return { lines: [], action: { type: 'push' } };
+    if (sub === 'push') return wallOpen ? { lines: [], action: { type: 'push' } } : { lines: WALL_CLOSED };
     if (sub === 'log') return { lines: [], action: { type: 'log' } };
     if (sub === 'status') {
       return {
@@ -335,7 +346,9 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
             tone: 'muted',
           },
           {
-            text: 'nada pra commitar… mas você pode deixar um git push no mural 😉',
+            text: wallOpen
+              ? 'nada pra commitar… mas você pode deixar um git push no mural 😉'
+              : 'nada pra commitar, working tree clean.',
             tone: 'accent',
           },
         ],
@@ -356,12 +369,12 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
           text: `git: '${sub ?? ''}' não é um comando git que eu ensinei pra esse terminal.`,
           tone: 'error',
         },
-        { text: 'tente git push, git log ou git status.', tone: 'muted' },
+        { text: wallOpen ? 'tente git push, git log ou git status.' : 'tente git log ou git status.', tone: 'muted' },
       ],
     };
   },
 
-  sudo: (args) => {
+  sudo: (args, _raw, context) => {
     const rest = args.join(' ');
     if (/^(contratar|hire)( (o )?david)?$/.test(rest)) {
       return {
@@ -381,7 +394,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
         action: { type: 'confetti' },
       };
     }
-    if (rest.startsWith('rm')) return commands.rm(args.slice(1), rest, []);
+    if (rest.startsWith('rm')) return commands.rm(args.slice(1), rest, context);
     return {
       lines: [
         { text: '[sudo] senha para visitante: ••••••••', tone: 'muted' },
@@ -404,8 +417,8 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
   }),
 
   jogar: () => ({
-    lines: [{ text: 'carregando flappy-bird.ia… boa sorte 🐤', tone: 'ok' }],
-    action: { type: 'game' },
+    lines: [{ text: 'o flappy bird mora no chapéu mexicano do sítio. abrindo a porteira… 🐤', tone: 'ok' }],
+    action: { type: 'go', to: PAGES.world.path },
   }),
 
   menu: () => ({
@@ -413,7 +426,7 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
     action: { type: 'palette' },
   }),
 
-  history: (_args, _raw, history) => ({
+  history: (_args, _raw, { history }) => ({
     lines: history.length
       ? history.map((item, index) => ({
           text: `${String(index + 1).padStart(3)}  ${item}`,
@@ -427,17 +440,12 @@ const commands: Record<string, (args: string[], raw: string, history: string[]) 
   }),
 
   hora: () => {
-    const period = periodOf();
-    const looks: Record<string, string> = {
-      madrugada: 'roxo profundo, quase só brilho. vai dormir, hein? 😴',
-      manha: 'roxo claro, puxando pro azul, pra acordar junto.',
-      tarde: 'o lavanda de sempre.',
-      noite: 'roxo mais fundo e fundo mais escuro, pra descansar a vista.',
-    };
+    const greeting = GREETINGS[periodOf()];
+    const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return {
       lines: [
-        { text: `${GREETINGS[period].text} ${GREETINGS[period].emoji}`, tone: 'text' },
-        { text: `o site muda de cor com a sua hora. agora: ${looks[period]}`, tone: 'muted' },
+        { text: `${time} · ${greeting.text} ${greeting.emoji}`, tone: 'text' },
+        { text: 'o site segue o tema claro ou escuro do seu aparelho.', tone: 'muted' },
       ],
     };
   },
@@ -527,13 +535,13 @@ const ALIASES: Record<string, string> = {
 };
 
 /** Roda uma linha digitada no terminal e diz o que mostrar e fazer. */
-export const runCommand = (input: string, history: string[]): CommandResult => {
+export const runCommand = (input: string, context: TerminalContext): CommandResult => {
   const clean = normalize(input);
   const [first, ...args] = clean.split(' ');
   const name = ALIASES[first] ?? first;
   const handler = commands[name];
   if (!handler) return notFound(input.trim().split(' ')[0]);
-  return handler(args, input.trim(), history);
+  return handler(args, input.trim(), context);
 };
 
 /** Completa com Tab: devolve o único comando que começa com o texto, se houver. */

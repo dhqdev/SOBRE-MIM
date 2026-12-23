@@ -4,6 +4,8 @@ import { ArrowLeft, Clock, Moon, Music, Shirt, Sun, Sunset, Volume2, VolumeX } f
 import FlappyGame from '@/components/FlappyGame';
 import OutfitShop from '@/components/OutfitShop';
 import { burstConfetti } from '@/lib/confetti';
+import { usePage } from '@/hooks/usePage';
+import { PAGES } from '@/lib/seo';
 import { downloadCv, openExternal, openGame } from '@/lib/site';
 import { createWorld, type RideState, type TimeMode, type WorldHandle } from '@/world/engine';
 import { EGGS, PENS, RIDES, ROADS, STATIONS, type Station, type StationAction } from '@/world/stations';
@@ -349,8 +351,9 @@ const World = () => {
     window.setTimeout(() => setToasts((list) => list.filter((toast) => toast.id !== id)), 2600);
   }, []);
 
+  usePage(PAGES.world);
+
   useEffect(() => {
-    document.title = 'Sítio do David · portfólio 3D';
     const onResize = () => setCompact(window.innerWidth < 640);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);

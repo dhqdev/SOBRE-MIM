@@ -4,84 +4,58 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design system minimalista: fundo quase preto, tons de cinza neutros e um
-   acento roxo usado com parcimônia — destaques, números e foco. */
+/* Design system: fundo limpo, texto quase preto, um roxo usado só como ponto e
+   uma cor suave por projeto. O site segue o tema do aparelho. O escuro é o
+   padrão deste bloco e o claro vem logo abaixo; assim o sítio 3D, que é sempre
+   escuro, só precisa marcar data-theme="dark" no <html>. */
 
 @layer base {
   :root {
-    --background: 0 0% 4%;
-    --foreground: 0 0% 96%;
+    color-scheme: dark;
 
-    --card: 0 0% 7%;
-    --card-foreground: 0 0% 96%;
+    --background: 252 15.2% 6.5%;
+    --foreground: 264 23.8% 95.9%;
+    --muted-foreground: 259 9.4% 66.7%;
+    --card: 255 16% 9.8%;
+    --border: 258 11.4% 17.3%;
+    --accent: 255 91.7% 76.3%;
+    --online: 151 69.2% 58%;
 
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 96%;
+    --tint-laranja: 24 45.8% 11.6%;
+    --tint-lilas: 256 39.5% 14.9%;
+    --tint-verde: 153 38.5% 10.2%;
+    --tint-azul: 220 53.4% 14.3%;
+    --tint-noite: 227 40% 13.7%;
 
-    /* Primário é o próprio branco: botões sólidos claros sobre o fundo escuro. */
-    --primary: 0 0% 96%;
-    --primary-foreground: 0 0% 6%;
-
-    --secondary: 0 0% 11%;
-    --secondary-foreground: 0 0% 96%;
-
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 62%;
-
-    /* Acento da página: um roxo-lavanda suave. O verde fica só para o
-       indicador de "online". */
-    --accent: 258 90% 76%;
-    --online: 152 69% 55%;
-    --accent-foreground: 0 0% 6%;
-
-    --destructive: 0 84% 62%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 0 0% 14%;
-    --input: 0 0% 14%;
-    --ring: 258 90% 76%;
-
-    --radius: 0.75rem;
-
-    /* Brilho roxo do topo da página; muda com a hora do dia. */
-    --glow: 258 90% 76%;
-    --glow-alpha: 0.14;
-    --gradient-mid: 285 85% 82%;
+    /* Cor do céu do rodapé enquanto a imagem do sítio não chega. */
+    --horizon: 227 61.3% 12.2%;
   }
 
-  /* O site acompanha a hora de quem visita (src/lib/period.ts). A tarde é o
-     visual padrão; os outros períodos só mexem no roxo e no fundo. */
-  :root[data-period='manha'] {
-    --accent: 250 95% 80%;
-    --ring: 250 95% 80%;
-    --glow: 240 90% 80%;
-    --glow-alpha: 0.18;
-    --gradient-mid: 200 85% 82%;
-    --background: 240 6% 5.5%;
-  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) {
+      color-scheme: light;
 
-  :root[data-period='noite'] {
-    --accent: 265 88% 74%;
-    --ring: 265 88% 74%;
-    --glow: 270 85% 62%;
-    --glow-alpha: 0.16;
-    --gradient-mid: 300 80% 78%;
-    --background: 260 12% 3.5%;
-  }
+      --background: 0 0% 100%;
+      --foreground: 260 14.3% 8.2%;
+      --muted-foreground: 260 6.2% 37.6%;
+      --card: 260 42.9% 98.6%;
+      --border: 260 13% 91%;
+      --accent: 259 78.1% 55.3%;
+      --online: 149 70.6% 28%;
 
-  :root[data-period='madrugada'] {
-    --accent: 275 80% 72%;
-    --ring: 275 80% 72%;
-    --glow: 280 80% 55%;
-    --glow-alpha: 0.12;
-    --gradient-mid: 320 75% 76%;
-    --background: 270 18% 2.5%;
+      --tint-laranja: 27 100% 94.3%;
+      --tint-lilas: 258 100% 95.3%;
+      --tint-verde: 145 44.2% 91.6%;
+      --tint-azul: 219 100% 94.3%;
+      --tint-noite: 228 40% 11.8%;
+
+      --horizon: 213 71.9% 65.1%;
+    }
   }
 
   html {
     -webkit-text-size-adjust: 100%;
-    scroll-behavior: smooth;
-    color-scheme: dark;
+    scroll-padding-top: 72px;
   }
 
   * {
@@ -91,173 +65,179 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
-    font-feature-settings: 'ss01', 'cv11';
   }
 
   ::selection {
-    background: hsl(var(--accent) / 0.3);
-    color: hsl(var(--foreground));
+    background: hsl(var(--accent) / 0.25);
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: 3px;
-    border-radius: 6px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
-
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
+    outline: 3px solid hsl(var(--accent));
+    outline-offset: 4px;
+    border-radius: 8px;
   }
 }
 
 @layer components {
-  /* Revelação no scroll, no estilo "FadeContent" do React Bits:
-     sobe um pouco e sai do desfoque. */
-  .scroll-reveal {
-    opacity: 0;
-    transform: translateY(24px);
-    filter: blur(8px);
-    transition:
-      opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-      filter 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-    transition-delay: var(--reveal-delay, 0ms);
+  .wrap {
+    width: min(1200px, 100% - 40px);
+    margin-inline: auto;
   }
 
-  .scroll-reveal.revealed {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-
-  /* Texto com brilho que atravessa (ShinyText). */
-  .shiny-text {
-    color: hsl(var(--muted-foreground));
-    background: linear-gradient(
-        110deg,
-        transparent 40%,
-        hsl(0 0% 100% / 0.9) 50%,
-        transparent 60%
-      )
-      0 0 / 200% 100% no-repeat,
-      hsl(var(--muted-foreground));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: shine 4s linear infinite;
-  }
-
-  /* Degradê roxo animado (GradientText). */
-  .text-gradient-violet {
-    background-image: linear-gradient(
-      90deg,
-      hsl(var(--accent)),
-      hsl(var(--gradient-mid)),
-      hsl(0 0% 96%),
-      hsl(var(--accent))
-    );
-    background-size: 300% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: gradient-x 8s ease infinite;
-  }
-
-  /* Faixa infinita de logos (LogoLoop). */
-  .logo-loop {
-    mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
-  }
-
-  .logo-loop-track {
-    animation: logo-loop var(--loop-duration, 40s) linear infinite;
-  }
-
-  .logo-loop:hover .logo-loop-track {
-    animation-play-state: paused;
-  }
-
-  /* Assinatura do rodapé: cada traço é desenhado (dashoffset) e depois
-     preenchido. Os atrasos vêm do Signature.tsx. */
-  .signature path {
-    fill: currentColor;
-    fill-opacity: 0;
-    stroke: currentColor;
-    stroke-width: 0.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-
-  .signature.is-drawn path {
-    stroke-dashoffset: 0;
-    fill-opacity: 1;
-    transition:
-      stroke-dashoffset var(--stroke-duration) cubic-bezier(0.55, 0, 0.35, 1) var(--stroke-delay),
-      fill-opacity 900ms ease var(--fill-delay);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .signature path {
-      stroke-dashoffset: 0;
-      fill-opacity: 1;
+  @screen desk {
+    .wrap {
+      width: min(1200px, 100% - 48px);
     }
   }
 
-  /* SpotlightCard: o brilho aparece só no contorno de 1px do card. */
-  .spotlight-border {
-    padding: 1px;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  /* Título à esquerda, conteúdo à direita. No celular, um embaixo do outro. */
+  .two-columns {
+    @apply grid gap-7 pt-20 desk:grid-cols-[4fr_8fr] desk:gap-6 desk:pt-32;
   }
 
-  /* Vapor da xícara do café-o-metro. */
-  .coffee-steam {
-    animation: coffee-steam 2.4s ease-in-out infinite;
+  .two-columns > * {
+    min-width: 0;
+  }
+
+  .section-title {
+    @apply text-[32px] font-semibold leading-[1.1] tracking-[-0.035em] desk:text-[38px];
+  }
+
+  /* Observação curta embaixo do título da seção. */
+  .aside {
+    @apply mt-3.5 max-w-[300px] text-balance text-[17px] text-muted-foreground;
+  }
+
+  /* Botão principal: um por bloco. */
+  .btn {
+    @apply inline-flex min-h-[54px] items-center rounded-full bg-foreground px-7 font-medium text-background;
+    transition: transform 0.25s theme('transitionTimingFunction.suave');
+  }
+
+  .btn:hover {
+    transform: translateY(-2px);
+  }
+
+  /* Link sublinhado que se apaga da direita para a esquerda. */
+  .link-line {
+    @apply inline-flex min-h-[48px] items-center font-medium;
+    background: linear-gradient(currentColor, currentColor) 0 calc(50% + 13px) / 100% 1.5px no-repeat;
+    transition: background-size 0.35s theme('transitionTimingFunction.suave');
+  }
+
+  .link-line:hover {
+    background-size: 0 1.5px;
+  }
+
+  /* Linha da trajetória: o traço cinza está sempre lá; o escuro cresce com a
+     rolagem (--p, de 0 a 1). As duas terminam no último ponto (--end). */
+  .timeline::before,
+  .timeline::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 14px;
+    bottom: var(--end, 78px);
+    width: 2px;
+    background: hsl(var(--border));
+  }
+
+  .timeline::after {
+    background: hsl(var(--foreground));
+    transform: scaleY(var(--p, 1));
+    transform-origin: top;
+  }
+
+  .signature path {
+    fill: currentColor;
+    fill-rule: evenodd;
+    stroke: currentColor;
+    stroke-width: 0.7;
   }
 }
 
-@keyframes coffee-steam {
-  0% { transform: translateY(4px) scaleX(1); opacity: 0; }
-  30% { opacity: 0.7; }
-  100% { transform: translateY(-14px) scaleX(1.4); opacity: 0; }
+/* As quatro animações da página: o título sobe, as telas entram, a linha
+   acompanha e a assinatura fecha. Nenhuma se repete sozinha, e quem pede menos
+   movimento no aparelho vê tudo parado. O HTML já chega visível: quem esconde
+   antes de animar é o useReveal, e só o que ainda está fora da tela. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .word-rise > span {
+    animation: word-rise 0.85s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+    animation-delay: calc(80ms + var(--i) * 60ms);
+  }
+
+  .appear {
+    animation: appear 0.7s ease-out 0.55s backwards;
+  }
+
+  [data-reveal='wait'] {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+
+  [data-reveal='in'] {
+    transition:
+      opacity 0.6s ease-out,
+      transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+
+  .signature[data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .signature[data-reveal] path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    fill-opacity: 0;
+  }
+
+  .signature[data-reveal='in'] path {
+    animation:
+      draw 0.26s linear calc(var(--i) * 100ms) forwards,
+      ink 0.5s ease-out 2.2s forwards;
+  }
 }
 
-@keyframes coffee-pop {
-  0% { transform: translate(-50%, 0) scale(0.8); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: translate(-50%, -48px) scale(1.1); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-@keyframes shine {
-  from { background-position: 150% 0, 0 0; }
-  to { background-position: -50% 0, 0 0; }
+@media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
-@keyframes gradient-x {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+@keyframes word-rise {
+  from { transform: translateY(120%); }
 }
 
-@keyframes logo-loop {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+@keyframes appear {
+  from { opacity: 0; }
 }
 
-/* Mundo 3D (/ilha) */
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ink {
+  to { fill-opacity: 1; }
+}
+
+/* Mundo 3D (/sitio) */
 @keyframes world-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }

@@ -1,8 +1,4 @@
-/**
- * O site muda com a hora de quem visita: de manhã o roxo fica mais claro e
- * aberto, à noite mais fundo, de madrugada quase só brilho. As cores ficam no
- * index.css, em [data-period]; aqui só se descobre o período e se marca o <html>.
- */
+/** O período do dia de quem visita, para o terminal cumprimentar na hora certa. */
 
 export type Period = 'madrugada' | 'manha' | 'tarde' | 'noite';
 
@@ -19,14 +15,4 @@ export const GREETINGS: Record<Period, { text: string; emoji: string }> = {
   manha: { text: 'bom dia', emoji: '☀️' },
   tarde: { text: 'boa tarde', emoji: '🌤️' },
   noite: { text: 'boa noite', emoji: '🌙' },
-};
-
-const apply = () => {
-  document.documentElement.dataset.period = periodOf();
-};
-
-/** Marca o período já no carregamento e confere de novo a cada 5 minutos. */
-export const startPeriodWatcher = () => {
-  apply();
-  window.setInterval(apply, 5 * 60 * 1000);
 };

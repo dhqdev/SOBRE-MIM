@@ -1,4 +1,4 @@
-/** A trajetória do currículo. Usada na seção Trajetória e no mundo 3D. */
+/** A trajetória do currículo: resumida na página inicial, completa no sítio 3D. */
 export type Kind = 'trabalho' | 'estudo' | 'evento' | 'inicio';
 
 export interface Milestone {
@@ -10,7 +10,7 @@ export interface Milestone {
   current?: boolean;
 }
 
-/** A trajetória do currículo, da mais antiga para a mais recente. */
+/** Todos os marcos, do mais antigo para o mais recente: as placas da trilha no sítio. */
 export const milestones: Milestone[] = [
   {
     date: 'Fev 2022',
@@ -56,7 +56,7 @@ export const milestones: Milestone[] = [
   },
   {
     date: 'Fev 2026',
-    title: 'Software Engineer · P&D',
+    title: 'Engenheiro de software · P&D',
     place: 'GRV Software',
     text: 'Lidero o módulo financeiro do ERP: contas a pagar e receber, faturamento, fluxo de caixa e conciliação bancária, além de integrações com pagamentos e WhatsApp.',
     kind: 'trabalho',
@@ -76,5 +76,49 @@ export const milestones: Milestone[] = [
     text: 'O próximo capítulo: agentes que pensam, conversam e trabalham juntos, como no Meta-Bot.',
     kind: 'estudo',
     current: true,
+  },
+];
+
+export interface Step {
+  year: string;
+  title: string;
+  place: string;
+  text: string;
+  current?: boolean;
+}
+
+/** O resumo da página inicial, do mais recente para o mais antigo. */
+export const trajectory: Step[] = [
+  {
+    year: '2026',
+    title: 'Pós-graduação em Agentes de IA',
+    place: 'FIAP',
+    text: 'Em andamento, até agosto de 2027.',
+    current: true,
+  },
+  {
+    year: '2026',
+    title: 'Engenheiro de software, P&D',
+    place: 'GRV Software',
+    text: 'Lidero o módulo financeiro do ERP: contas, faturamento, fluxo de caixa e conciliação bancária.',
+    current: true,
+  },
+  {
+    year: '2024',
+    title: 'Desenvolvedor full-stack trainee',
+    place: 'GRV Software',
+    text: 'ERP em Frappe e o Aponta-Web, painel em Vue e Python que deu 80% mais visibilidade aos dados da operação.',
+  },
+  {
+    year: '2022',
+    title: 'Infraestrutura',
+    place: 'BRF-PET',
+    text: 'Comecei como jovem aprendiz e virei estagiário: rede, servidores e automação de rotinas.',
+  },
+  {
+    year: '2022',
+    title: 'Ciência da Computação',
+    place: 'Unimetrocamp',
+    text: 'Bacharelado concluído em julho de 2026.',
   },
 ];

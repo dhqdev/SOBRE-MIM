@@ -53,7 +53,7 @@ const redis = async (commands: (string | number)[][]) => {
 const clean = (value: unknown, max: number) =>
   typeof value === 'string'
     ? value
-        .replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\p{Cc}/gu, ' ')
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, max)

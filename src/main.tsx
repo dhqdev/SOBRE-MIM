@@ -1,11 +1,18 @@
-import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/geist'
-import '@fontsource-variable/geist-mono'
-import App from './App.tsx'
-import './index.css'
-import { startPeriodWatcher } from './lib/period'
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import App from './App.tsx';
+import './index.css';
 
-// Antes do primeiro render, pra página já nascer com as cores da hora certa.
-startPeriodWatcher();
+const root = document.getElementById('root')!;
+const app = (
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>
+);
 
-createRoot(document.getElementById("root")!).render(<App />);
+// No site publicado o HTML já vem pronto e o React só assume; no `npm run dev`
+// (e no sítio 3D) a página nasce aqui.
+if (root.firstElementChild) hydrateRoot(root, app);
+else createRoot(root).render(app);

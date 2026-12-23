@@ -1,45 +1,30 @@
 import { INSTAGRAM_URL, WHATSAPP_URL } from './contact';
 import { GITHUB_URL } from './github';
+import { PAGES } from './seo';
 
 export const EMAIL = 'david@tekvosoft.dev';
 export const LINKEDIN_URL = 'https://www.linkedin.com/in/david-fernandes-77a663229/';
 export const CV_URL = '/CV-David.pdf';
 export const CV_FILENAME = 'CV-David-Fernandes.pdf';
 
-/** Seções da página, na ordem em que aparecem. O id é o mesmo do HTML. */
+/** Seções do site e a página de cada uma. O id é o mesmo do HTML. */
 export const SECTIONS = [
-  { id: 'home', label: 'Início', aliases: ['inicio', 'home', 'topo'] },
-  { id: 'projetos', label: 'Projetos', aliases: ['projetos', 'projects'] },
-  { id: 'sobre', label: 'Sobre mim', aliases: ['sobre', 'about'] },
-  {
-    id: 'trajetoria',
-    label: 'Trajetória',
-    aliases: ['trajetoria', 'carreira', 'timeline'],
-  },
-  {
-    id: 'tecnologias',
-    label: 'Stack',
-    aliases: ['stack', 'tecnologias', 'skills'],
-  },
-  { id: 'github', label: 'GitHub', aliases: ['github'] },
-  { id: 'mural', label: 'Mural de recados', aliases: ['mural'] },
-  { id: 'contato', label: 'Contato', aliases: ['contato', 'contact'] },
+  { id: 'inicio', page: PAGES.home.path, label: 'Início', aliases: ['home', 'topo'] },
+  { id: 'projetos', page: PAGES.home.path, label: 'Projetos', aliases: ['projects'] },
+  { id: 'trajetoria', page: PAGES.home.path, label: 'Trajetória', aliases: ['carreira', 'timeline', 'sobre'] },
+  { id: 'terminal', page: PAGES.lab.path, label: 'Terminal', aliases: ['laboratorio', 'lab'] },
+  { id: 'github', page: PAGES.lab.path, label: 'GitHub', aliases: ['commits', 'mural'] },
+  { id: 'contato', page: PAGES.home.path, label: 'Contato', aliases: ['contact'] },
 ] as const;
 
-export type SectionId = (typeof SECTIONS)[number]['id'];
+/** Endereço de uma seção, com a página na frente: funciona de qualquer lugar do site. */
+export const sectionUrl = (section: { page: string; id: string }) => `${section.page}#${section.id}`;
 
 export const LINKS = {
   github: GITHUB_URL,
   linkedin: LINKEDIN_URL,
   instagram: INSTAGRAM_URL,
   whatsapp: WHATSAPP_URL,
-};
-
-export const scrollToSection = (id: string) => {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // O mural só aparece quando a API responde; sem ele, a seção do GitHub serve.
-  const target = document.getElementById(id) ?? (id === 'mural' ? document.getElementById('github') : null);
-  target?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
 };
 
 export const openExternal = (url: string) => {
@@ -64,24 +49,13 @@ export const copyText = async (text: string) => {
 };
 
 /**
- * A paleta de comandos e o terminal do hero conversam por eventos do window,
- * assim nenhum dos dois precisa conhecer o outro.
+ * A paleta, o jogo e quem os abre conversam por eventos do window, assim nenhum
+ * precisa conhecer o outro.
  */
 export const OPEN_PALETTE_EVENT = 'site:open-palette';
 export const OPEN_GAME_EVENT = 'site:open-game';
-export const TERMINAL_EVENT = 'site:terminal';
-
-/** Atalho mostrado nos botões: ⌘K no Mac, Ctrl K no resto. */
-export const shortcutLabel = () =>
-  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 export const openPalette = () => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
 
-/** Abre o Flappy Bird jogável. */
+/** Abre o Flappy Bird jogável (no sítio 3D). */
 export const openGame = () => window.dispatchEvent(new Event(OPEN_GAME_EVENT));
-
-/** Rola até o terminal e roda um comando nele, como se a pessoa tivesse digitado. */
-export const runInTerminal = (command: string) => {
-  scrollToSection('home');
-  window.dispatchEvent(new CustomEvent<string>(TERMINAL_EVENT, { detail: command }));
-};
