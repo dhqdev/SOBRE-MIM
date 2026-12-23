@@ -132,22 +132,17 @@ const ProjectCard = ({ project }: { project: FeaturedProject }) => {
       </h2>
       <p className={`mt-2 max-w-[440px] text-pretty pr-6 text-[17.5px] leading-normal ${muted}`}>{project.summary}</p>
 
-      {project.iconOnly ? (
-        <div className="absolute inset-x-0 bottom-0 top-[200px] grid place-content-center desk:top-[212px]">
-          <Picture shot={shot} className="h-auto w-[148px]" />
-        </div>
-      ) : (
-        <Picture
-          shot={shot}
-          className={`absolute left-6 top-[200px] h-auto w-[var(--shot-mobile)] max-w-none rounded-tl-[14px] desk:left-9 desk:top-[212px] desk:w-[var(--shot)] ${EDGE}`}
-          style={
-            {
-              '--shot': `${project.shotWidth ?? 760}px`,
-              '--shot-mobile': `${project.shotWidth ?? 600}px`,
-            } as React.CSSProperties
-          }
-        />
-      )}
+      <Picture
+        shot={shot}
+        // Nunca mais estreita que o cartão, para a tela sempre sair pela borda direita.
+        className={`absolute left-6 top-[200px] h-auto w-[max(var(--shot-mobile),100%)] max-w-none rounded-tl-[14px] desk:left-9 desk:top-[212px] desk:w-[max(var(--shot),100%)] ${EDGE}`}
+        style={
+          {
+            '--shot': `${project.shotWidth ?? 760}px`,
+            '--shot-mobile': `${project.shotWidth ?? 600}px`,
+          } as React.CSSProperties
+        }
+      />
     </Reveal>
   );
 };

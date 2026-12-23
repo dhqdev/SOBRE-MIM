@@ -29,8 +29,6 @@ export interface FeaturedProject extends Project {
   shots: Shot[];
   /** Largura da tela dentro do cartão, em px. */
   shotWidth?: number;
-  /** Mostra o ícone do sistema no lugar da tela, enquanto não há captura. */
-  iconOnly?: boolean;
 }
 
 /** Projetos em destaque. O primeiro ocupa a largura toda e pode ter várias telas. */
@@ -121,14 +119,15 @@ export const featuredProjects: FeaturedProject[] = [
     link: 'https://github.com/dhqdev/manutencao-ativos',
     tags: ['Gestão', 'Manutenção', 'Pix'],
     tint: 'azul',
-    iconOnly: true,
+    // Um pouco menor que as outras, para o gráfico caber no cartão.
+    shotWidth: 640,
     shots: [
       {
-        label: 'Ícone',
-        src: '/media/projects/manutencao-ativos.webp',
-        alt: 'Ícone do sistema de manutenção de ativos',
-        width: 320,
-        height: 320,
+        label: 'Painel',
+        src: '/media/projects/manutencao-ativos-tela.webp',
+        alt: 'Painel do sistema de manutenção, com ativos cadastrados, vencimentos e gráfico de gastos por mês',
+        width: 1038,
+        height: 604,
       },
     ],
   },
