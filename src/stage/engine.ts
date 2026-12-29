@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { CAST, type Role } from './cast';
-import { softShadow, studio } from './lights';
+import { CAST, ORBIT, type Role } from './cast';
+import { studio } from './lights';
 import { loadModel } from './models';
 import { clamp, damp } from './motion';
 import { Person } from './person';
 import { Puppet } from './puppet';
+import { buildSet, FLOOR } from './set';
 
 export interface StageOptions {
   canvas: HTMLCanvasElement;
@@ -20,9 +21,12 @@ interface Toy {
   /** Lugar dele na cena; o boneco se mexe aqui dentro. */
   anchor: THREE.Group;
   puppet: Puppet;
-  size: number;
   phase: number;
   spin: number;
+  /** Distância do centro dele até os pés, no tamanho 1. */
+  feet: number;
+  /** Ângulo no arco, em radianos; `null` para quem está de pé no palco. */
+  angle: number | null;
 }
 
 export const createStage = async ({ canvas, label, names, onPick, onReady }: StageOptions) => {
@@ -33,7 +37,7 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
   const { scene, key, environment } = studio(renderer);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  key.shadow.radius = 5;
+  key.shadow.radius = 8;
   key.shadow.bias = -0.0006;
   key.shadow.normalBias = 0.03;
   Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -4, near: 1, far: 24 });
@@ -41,6 +45,8 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
   const world = new THREE.Group();
   scene.add(world);
+  // A luz acompanha a cena, que não fica no centro da tela.
+  world.add(key, key.target);
 
   let disposed = false;
   let frame = 0;
@@ -63,16 +69,17 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
   }
   // Uma cópia para esta cena; a geometria continua a mesma.
   const office = models[0].clone(true);
+  // As peças dele são fechadas: sem desenhar o avesso, somem os pontinhos escuros na pele.
+  office.traverse((object) => {
+    if (object instanceof THREE.Mesh) (object.material as THREE.Material).side = THREE.FrontSide;
+  });
 
   // --- a mesa e o David ---
   const set = new THREE.Group();
   const person = new Person(office);
   set.add(...['desk', 'laptop', 'mug', 'plant'].map((name) => office.getObjectByName(name)!), person.root);
-  const shadow = softShadow();
-  shadow.scale.set(7.4, 3.4, 1);
-  shadow.position.set(0, -1.62, -0.1);
-  set.add(shadow);
-  world.add(set);
+  const { root: scenery, floor, light: halo } = buildSet(window.matchMedia('(prefers-color-scheme: dark)').matches);
+  world.add(set, scenery);
 
   // --- os personagens dos projetos ---
   const toys: Toy[] = CAST.map((role, index) => {
@@ -80,14 +87,16 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
     const anchor = new THREE.Group();
     anchor.add(puppet.root);
     world.add(anchor);
-    return { role, anchor, puppet, size: role.size, phase: index * 1.7, spin: 0 };
+    const feet = -new THREE.Box3().setFromObject(puppet.root).min.y / puppet.root.scale.y;
+    puppet.root.scale.setScalar(role.size);
+    return { role, anchor, puppet, phase: index * 1.7, spin: 0, feet, angle: null };
   });
-  world.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object === shadow) return;
+  [set, ...toys.map((toy) => toy.anchor)].forEach((group) => group.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
     object.receiveShadow = true;
     // Olho, pálpebra e pontinho não fazem sombra que se note.
     object.castShadow = !/_(eye|lid|under|brow|dot)_/.test(object.parent?.name + object.name);
-  });
+  }));
 
   // --- enquadramento ---
   let tall = false;
@@ -103,27 +112,36 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
     renderer.setPixelRatio(pixels);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    tall = width < 860;
-    // Quanto da cena precisa caber, em unidades do mundo.
-    const needWide = tall ? 5.7 : 10.7;
-    const needHigh = tall ? 7.5 : 6.5;
-    const usable = tall ? width : Math.min(width * 0.62, 900);
+    tall = window.matchMedia('(max-width: 859px)').matches;
+    // Quanto da cena precisa caber, em unidades do mundo. A foto (.stage-still, no CSS) repete estas contas.
+    const needWide = tall ? 5.3 : 7.7;
+    const needHigh = tall ? 7.25 : 7.5;
+    // No computador a cena fica entre o texto (até 460 px, ou 42% da tela) e a margem da direita.
+    const right = Math.min(width / 2 - 24, 668);
+    const usable = tall ? width : Math.min(width - 68 - Math.min(width * 0.42, 460), 772);
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const distance = Math.max(needHigh / 2 / half, (needWide * (height / usable)) / 2 / half);
     camera.position.set(0, 1.9, distance);
-    // No computador a cena mora à direita do texto.
     const perPixel = (2 * half * distance) / height;
-    world.position.x = tall ? 0 : (Math.min(width / 2, 640) - usable * 0.4) * perPixel;
-    world.position.y = tall ? -0.75 : -0.72;
+    world.position.x = tall ? 0 : (right - usable / 2) * perPixel;
+    world.position.y = tall ? -0.66 : -0.58;
+    const spread = tall ? 0.82 : 1;
+    floor.scale.set(spread, 1, spread);
     scale = perPixel;
     camera.updateProjectionMatrix();
+    // O aviso fica escrito na frente do palco (.stage-hint).
+    camera.lookAt(0, 0.55, 0);
+    world.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    const front = world.localToWorld(new THREE.Vector3(0, FLOOR, 1.75)).project(camera);
+    canvas.parentElement?.style.setProperty('--hint-x', `${(((front.x + 1) / 2) * width).toFixed(1)}px`);
+    canvas.parentElement?.style.setProperty('--hint-y', `${(((1 - front.y) / 2) * height).toFixed(1)}px`);
     for (const toy of toys) {
-      const { role, anchor, puppet } = toy;
+      const { role, anchor } = toy;
       const spot = tall ? role.tall : role.wide;
-      toy.size = (tall && role.tallSize) || role.size;
-      puppet.root.scale.setScalar(toy.size);
-      anchor.visible = !!spot;
-      if (spot) anchor.position.set(...spot);
+      anchor.visible = spot !== undefined;
+      toy.angle = typeof spot === 'number' ? THREE.MathUtils.degToRad(spot) : null;
+      if (typeof spot === 'object') anchor.position.set(spot[0], FLOOR + toy.feet * role.size, spot[1]);
     }
   };
   layout();
@@ -158,7 +176,7 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
       // Uma esfera em volta basta, e é bem mais leve que testar cada triângulo.
       toy.anchor.getWorldPosition(center);
       const gap = ray.ray.distanceToPoint(center);
-      if (gap < toy.size * 1.15 && gap < near) {
+      if (gap < toy.role.size * 1.15 && gap < near) {
         near = gap;
         best = toy;
       }
@@ -213,7 +231,7 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
 
   /** Aparelho apertado: baixa a resolução antes de perder fluidez. */
   const adapt = (raw: number) => {
-    if (now > 1.5 && raw < 0.25) {
+    if (now > 2 && raw < 0.25) {
       counted += 1;
       slow += raw;
       if (counted === 45) {
@@ -246,18 +264,22 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
     const nearHim = !idle && Math.abs(pointer.x - center) * width * scale < 1.6 && Math.abs(pointer.y - 0.15) < 0.4;
     person.update(dt, (pointer.x - center) * 1.3, pointer.y * 1.1 - 0.12, idle, nearHim && !hovered);
 
+    halo.position.x = smooth.x * 0.12;
+    const orbit = tall ? ORBIT.tall : ORBIT.wide;
+    // O arco inteiro vai e volta bem devagar, como um móbile.
+    const sway = Math.sin(now * 0.22) * 0.045;
     for (const toy of toys) {
-      const { role, anchor, puppet, phase } = toy;
+      const { anchor, puppet, phase, angle } = toy;
       if (!anchor.visible) continue;
-      const depth = 1 + anchor.position.z * 0.16;
-      // Fica quase parado no ar; quem está mais perto se desloca um pouco mais com o cursor.
-      puppet.root.position.set(
-        -smooth.x * 0.08 * depth + Math.sign(anchor.position.x) * scroll * 0.4,
-        Math.sin(now * 0.55 + phase) * 0.035 - smooth.y * 0.04 * depth + scroll * (0.25 + (phase % 1.3) * 0.35),
-        0,
-      );
+      if (angle !== null) {
+        const wide = 1 + scroll * 0.16;
+        anchor.position.set(Math.cos(angle + sway) * orbit.rx * wide, orbit.y + Math.sin(angle + sway) * orbit.ry * wide, -0.5);
+        // Fica quase parado no ar e se desloca um pouco com o cursor.
+        puppet.root.position.set(-smooth.x * 0.07, Math.sin(now * 0.55 + phase) * 0.03 - smooth.y * 0.04, 0);
+      }
       if (toy !== held) toy.spin = damp(toy.spin, 0, 2.2, dt);
-      puppet.root.rotation.y = role.turn * (1 - puppet.attention * 0.5) + toy.spin;
+      // Cada um olha um pouco para o meio da cena.
+      puppet.root.rotation.y = clamp(anchor.position.x * -0.13, -0.4, 0.4) * (1 - puppet.attention * 0.5) + toy.spin;
       toy.anchor.getWorldPosition(place).project(camera);
       const x = idle ? Math.sin(now * 0.23 + phase) * 0.5 : (pointer.x - place.x) * 1.4;
       const y = idle ? Math.sin(now * 0.31 + phase * 2) * 0.25 : (pointer.y - place.y) * 1.2;
@@ -266,7 +288,7 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
 
     if (hovered) {
       hovered.puppet.root.getWorldPosition(place);
-      place.y += hovered.size * 1.3;
+      place.y += hovered.role.size * 1.3;
       place.project(camera);
       label.style.transform = `translate(${((place.x + 1) / 2) * width}px, ${((1 - place.y) / 2) * height}px) translate(-50%, -100%)`;
     }
@@ -280,10 +302,11 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
   };
 
   if (import.meta.env.DEV) {
-    // Para os testes: adianta a cena sem esperar o relógio.
-    Object.assign(window, {
-      __stage: { advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i += 1) update(1 / 60); }, info: renderer.info, toys },
-    });
+    // Para os testes: adianta a cena sem esperar o relógio e desenha na hora.
+    const advance = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i += 1) update(1 / 60);
+    };
+    Object.assign(window, { __stage: { advance, render: () => renderer.render(scene, camera), info: renderer.info, scene, toys } });
   }
 
   // Só desenha com a cena na tela e a aba aberta.
@@ -312,6 +335,10 @@ export const createStage = async ({ canvas, label, names, onPick, onReady }: Sta
   resize.observe(canvas);
 
   await renderer.compileAsync(scene, camera);
+  // Começa na pose da foto que segurava o lugar; o aceno vem logo depois. O primeiro
+  // desenho é o mais pesado, então sai antes da troca.
+  for (let i = 0; i < 24; i += 1) update(1 / 60);
+  renderer.render(scene, camera);
   onReady();
   run();
 

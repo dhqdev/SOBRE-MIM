@@ -13,10 +13,13 @@ const showProject = (slug: string) => {
   window.setTimeout(() => delete card.dataset.lit, 2600);
 };
 
+const PHONE = '(max-width: 859px)';
+
 /**
- * A cena 3D da abertura: o David na mesa e os bonecos dos projetos em volta. O
- * three.js só é baixado depois que a página já apareceu. Sem WebGL, com
- * economia de dados ou com movimento reduzido, fica uma imagem parada.
+ * A cena 3D da abertura: o David na mesa e os bonecos dos projetos em volta. Uma
+ * foto dela aparece junto com a página; o three.js só é baixado depois, e a cena
+ * viva entra no mesmo lugar. Sem WebGL, com economia de dados ou com movimento
+ * reduzido, fica a foto.
  */
 const Stage = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,22 +52,26 @@ const Stage = () => {
   }, []);
 
   return (
-    <div className="stage">
-      {mode === 'imagem' ? (
-        <img src="/media/3d/david.webp" alt="David em 3D, na mesa dele com um notebook" width={1200} height={1100} className="stage-still" />
-      ) : (
+    <div className="stage" data-mode={mode}>
+      <picture className="contents">
+        <source srcSet="/media/3d/abertura-escuro-celular.webp" media={`${PHONE} and (prefers-color-scheme: dark)`} />
+        <source srcSet="/media/3d/abertura-claro-celular.webp" media={PHONE} />
+        <source srcSet="/media/3d/abertura-escuro.webp" media="(prefers-color-scheme: dark)" />
+        <img
+          src="/media/3d/abertura-claro.webp"
+          alt="David em 3D, na mesa dele, com os bonecos dos projetos em volta"
+          width={1280}
+          height={1200}
+          className="stage-still"
+        />
+      </picture>
+      {mode !== 'imagem' && (
         <>
-          <canvas
-            ref={canvasRef}
-            role="img"
-            aria-label="David em 3D, na mesa dele, com os bonecos dos projetos em volta"
-            data-on={mode === 'vivo' ? 'sim' : undefined}
-            className="stage-canvas"
-          />
+          <canvas ref={canvasRef} aria-hidden="true" className="stage-canvas" />
           <span ref={labelRef} aria-hidden="true" data-on="nao" className="stage-label" />
         </>
       )}
-      <p className={`stage-hint ${mode === 'vivo' ? 'opacity-100' : 'opacity-0'}`}>Cada boneco é um projeto. Clique em um.</p>
+      <p className="stage-hint">Cada boneco é um projeto</p>
     </div>
   );
 };

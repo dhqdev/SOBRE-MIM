@@ -49,22 +49,3 @@ export const studio = (renderer: THREE.WebGLRenderer) => {
   scene.add(key, rim, new THREE.HemisphereLight('#ffffff', '#c9b8ff', 0.5));
   return { scene, key, environment };
 };
-
-/** Mancha de sombra debaixo da mesa. */
-export const softShadow = () => {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext('2d')!;
-  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(40,24,80,.42)');
-  gradient.addColorStop(0.5, 'rgba(40,24,80,.16)');
-  gradient.addColorStop(1, 'rgba(40,24,80,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-};

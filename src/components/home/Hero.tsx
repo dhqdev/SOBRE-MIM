@@ -1,10 +1,9 @@
 import david from '@/assets/david.webp';
 import { WHATSAPP_URL } from '@/lib/contact';
 import { CV_FILENAME, CV_URL } from '@/lib/site';
+import Headline from './Headline';
 import Stage from './Stage';
 import WorldWindow from './WorldWindow';
-
-const HEADLINE = 'Crio sistemas de gestão e agentes de IA.';
 
 /** Abertura: quem é, o que faz, a entrada do mundo 3D e a cena com os bonecos. No computador a cena ocupa a faixa inteira, atrás do texto. */
 const Hero = () => (
@@ -20,19 +19,7 @@ const Hero = () => (
         </p>
       </div>
 
-      <h1 className="mt-5 max-w-[11.5em] text-balance text-[clamp(40px,min(5.1vw,9.5svh),74px)] font-semibold leading-[1.02] tracking-[-0.045em] desk:mt-7 desk:max-w-[8.2em]">
-        {HEADLINE.split(' ').map((word, index) => (
-          <span key={index}>
-            {index > 0 && ' '}
-            {/* A folga embaixo é para o corte não comer o ç, o g e o p. */}
-            <span className="word-rise -mb-[0.16em] -ml-[0.05em] -mt-[0.04em] inline-block overflow-hidden pb-[0.16em] pl-[0.05em] pr-[0.05em] pt-[0.04em] align-top [margin-right:-0.05em]">
-              <span className="inline-block" style={{ '--i': index } as React.CSSProperties}>
-                {word}
-              </span>
-            </span>
-          </span>
-        ))}
-      </h1>
+      <Headline className="mt-5 desk:mt-7" />
 
       <WorldWindow />
 

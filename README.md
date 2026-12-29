@@ -58,10 +58,11 @@ recebe o título e a descrição certos. Um endereço que não existe mostra
 api/                 # funções da Vercel: GitHub, mural e ranking do jogo
 scripts/prerender.mjs
 scripts/filma-sitio.mjs   # o filme do sítio na janela da abertura
+scripts/fotografa-abertura.mjs   # as fotos da abertura, que aparecem antes do 3D, e o cartão de compartilhamento
 scripts/3d/          # modelos em 3D (Blender) e as telas dos projetos
 src/
 ├── components/
-│   ├── home/        # Hero, WorldWindow (entrada do sítio 3D), Stage, Projects, Trajectory
+│   ├── home/        # Hero, Headline, WorldWindow (entrada do sítio 3D), Stage, Projects, Trajectory
 │   ├── lab/         # Terminal, VisitorWall, GitHubPanel, RepoGraph
 │   ├── Header       # menu do topo
 │   ├── Contact      # contato, no fim das páginas
@@ -82,7 +83,8 @@ src/
 | Bonecos da abertura e onde eles ficam    | `src/stage/cast.ts`                   |
 | Brinquedos do parque no sítio 3D         | `src/world/rides.ts`                  |
 | Trajetória                               | `src/lib/milestones.ts`               |
-| Texto de abertura                        | `src/components/home/Hero.tsx`        |
+| Título da abertura                       | `src/components/home/Headline.tsx`    |
+| Resto do texto de abertura               | `src/components/home/Hero.tsx`        |
 | Eventos                                  | `src/components/ExperiencesPanel.tsx` |
 | WhatsApp, e-mail e redes                 | `src/lib/site.ts`                     |
 | Título e descrição de cada página        | `src/lib/seo.ts`                      |
@@ -143,8 +145,12 @@ python pack.py telas /tmp/telas
 python toys_render.py /tmp/bonecos 760 72 comandou && python pack.py bonecos /tmp/bonecos
 python steps.py /tmp/trajetoria 480 40 servidor && python pack.py trajetoria /tmp/trajetoria
 
-# refazer a cena da abertura (o comando do gltf-transform está em export_glb.py)
-python export_glb.py /tmp && python david_render.py /tmp/david.png 1200 1100 28
+# refazer o David ou os bonecos em 3D (o comando do gltf-transform está em export_glb.py)
+python export_glb.py /tmp david        # sem o nome, refaz os dois arquivos
+python david_render.py /tmp/rosto.png 620 700 14 rosto   # só para ver o rosto de perto
+
+# depois, com o site aberto em npm run dev, tire de novo as fotos da abertura
+cd ../.. && node scripts/fotografa-abertura.mjs http://localhost:8080
 ```
 
 Para um projeto novo: inclua em `src/lib/projects.ts`, faça o boneco em `toys.py`,

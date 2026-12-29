@@ -94,7 +94,7 @@ export class Person {
     // Pálpebras: descem ao piscar e um pouco quando ele olha para baixo.
     const shut = 1 - this.blink.step(dt);
     const heavy = Math.max(0, this.eyes[0].rotation.x) * 0.9;
-    this.lids.forEach((lid) => (lid.rotation.x = Math.min(1.02, shut * 1.02 + heavy)));
+    this.lids.forEach((lid) => (lid.rotation.x = Math.min(SHUT, shut * SHUT + heavy)));
     this.brows.forEach((brow, i) => {
       brow.position.y = this.browRest[i] + hello * 0.035 - shut * 0.012 + sinus(t * 0.43) * 0.006;
     });
@@ -118,3 +118,5 @@ export class Person {
 
 const FRONT = new THREE.Vector3(0, 0, 1);
 const sinus = Math.sin;
+/** Quanto a pálpebra de cima gira até encostar na de baixo. */
+const SHUT = 1.36;

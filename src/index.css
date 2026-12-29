@@ -78,13 +78,13 @@
 
 @layer components {
   .wrap {
-    width: min(1200px, 100% - 40px);
+    width: min(1280px, 100% - 40px);
     margin-inline: auto;
   }
 
   @screen desk {
     .wrap {
-      width: min(1200px, 100% - 48px);
+      width: min(1280px, 100% - 48px);
     }
   }
 
@@ -107,8 +107,33 @@
     @apply relative isolate;
   }
 
+  /* As letras do título (Headline.tsx). --p é a proximidade do cursor; --s, a onda de luz. */
+  .headline {
+    @apply text-[clamp(41px,min(5.2vw,9.4svh),84px)] leading-[1] tracking-[-0.052em];
+  }
+
+  .headline [data-letter] {
+    white-space: pre;
+    font-variation-settings: 'wght' calc(610 + 270 * var(--p, 0));
+    color: color-mix(in oklab, hsl(var(--accent)) calc(max(var(--p, 0), var(--s, 0)) * 100%), hsl(var(--foreground)));
+    animation: letter-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) calc(80ms + var(--i) * 26ms) backwards;
+  }
+
+  .headline[data-wave] [data-letter] {
+    animation:
+      letter-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) calc(80ms + var(--i) * 26ms) backwards,
+      letter-wave 0.9s ease-in-out calc(var(--i) * 45ms);
+  }
+
+  .headline-dot {
+    font-variation-settings: 'wght' 800;
+    color: hsl(var(--accent));
+    animation: letter-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) calc(80ms + var(--i) * 26ms) backwards;
+  }
+
   .stage {
     position: relative;
+    container-type: size;
     height: min(136vw, 640px);
     padding-bottom: 30px;
   }
@@ -129,18 +154,30 @@
     /* O dedo continua rolando a página; só o movimento de lado gira o boneco. */
     touch-action: pan-y;
     opacity: 0;
-    transition: opacity 0.9s ease-out;
+    transition: opacity 0.5s ease-out;
   }
 
-  .stage-canvas[data-on] {
+  .stage[data-mode='vivo'] .stage-canvas {
     opacity: 1;
   }
 
+  /* A foto da cena, no lugar exato em que o 3D entra: --unit é uma unidade do mundo em
+     pixels, com as mesmas contas de layout() em src/stage/engine.ts. */
   .stage-still {
-    position: relative;
-    height: 100%;
-    width: 100%;
-    object-fit: contain;
+    --unit: min(100cqh / 7.25, 100cqw / 5.3);
+    position: absolute;
+    top: 50cqh;
+    left: 50cqw;
+    width: calc(var(--unit) * 5.6);
+    height: calc(var(--unit) * 7.25);
+    max-width: none;
+    translate: -50% -50%;
+    animation: still-in 0.8s ease-out backwards;
+  }
+
+  /* Some depois que a cena viva já cobriu o lugar dela. */
+  .stage[data-mode='vivo'] .stage-still {
+    animation: still-out 0.3s ease-out 0.35s forwards;
   }
 
   .stage-label {
@@ -153,8 +190,12 @@
   }
 
   .stage-hint {
-    @apply pointer-events-none absolute inset-x-0 bottom-0 text-center text-[15px] text-muted-foreground;
+    @apply pointer-events-none absolute inset-x-0 bottom-0 text-center text-[15px] text-muted-foreground opacity-0;
     transition: opacity 0.8s ease-out 1.4s;
+  }
+
+  .stage[data-mode='vivo'] .stage-hint {
+    opacity: 1;
   }
 
   @media (max-width: 859px) {
@@ -167,9 +208,11 @@
   @screen desk {
     .hero {
       display: grid;
+      /* A linha tem a altura da abertura, mesmo que o texto ou a imagem sejam maiores. */
+      grid-template-rows: minmax(0, 1fr);
       align-items: center;
       padding-top: 0;
-      height: clamp(560px, 100svh - 72px, 820px);
+      height: clamp(560px, 100svh - 72px, 880px);
     }
 
     .hero > * {
@@ -198,15 +241,17 @@
     }
 
     .stage-still {
-      width: min(1200px, 100% - 48px);
-      margin-inline: auto;
-      object-position: right center;
+      --usable: min(100cqw - 68px - min(42cqw, 460px), 772px);
+      --unit: min(100cqh / 7.5, var(--usable) / 7.7);
+      left: calc(50cqw + min(50cqw - 24px, 668px) - var(--usable) / 2);
+      width: calc(var(--unit) * 8);
+      height: calc(var(--unit) * 7.5);
     }
 
     .stage-hint {
-      left: calc(50% - 40px);
-      right: calc(50% - 600px);
-      bottom: 22px;
+      @apply text-foreground/75;
+      inset: var(--hint-y, 90%) auto auto var(--hint-x, 72%);
+      translate: -50% -50%;
     }
   }
 
@@ -529,11 +574,6 @@
     scroll-behavior: smooth;
   }
 
-  .word-rise > span {
-    animation: word-rise 0.85s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
-    animation-delay: calc(80ms + var(--i) * 60ms);
-  }
-
   .appear {
     animation: appear 0.7s ease-out 0.55s backwards;
   }
@@ -611,8 +651,22 @@
   }
 }
 
-@keyframes word-rise {
-  from { transform: translateY(120%); }
+/* Só anima onde o navegador entende --s como número; nos outros, a onda não aparece. */
+@property --s {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    font-variation-settings: 'wght' 100;
+  }
+}
+
+@keyframes letter-wave {
+  50% { --s: 0.9; }
 }
 
 @keyframes device-rise {
@@ -623,6 +677,18 @@
 @keyframes step-rise {
   from { transform: translateY(26px) scale(0.8); opacity: 0.2; }
   to { transform: none; opacity: 1; }
+}
+
+@keyframes still-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes still-out {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes appear {

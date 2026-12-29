@@ -37,6 +37,8 @@ def mat(color, rough=0.45, coat=0.25, sss=0.12, metal=0.0, glow=0.0, sheen=0.0):
     b.inputs['Coat Weight'].default_value = coat
     b.inputs['Coat Roughness'].default_value = 0.18
     b.inputs['Sheen Weight'].default_value = sheen
+    # o glTF guarda só a cor do brilho de tecido, não o peso
+    b.inputs['Sheen Tint'].default_value = (sheen, sheen, sheen, 1)
     if sss and not metal:
         b.inputs['Subsurface Weight'].default_value = sss
         b.inputs['Subsurface Radius'].default_value = (0.9, 0.45, 0.3)
@@ -51,7 +53,7 @@ def mat(color, rough=0.45, coat=0.25, sss=0.12, metal=0.0, glow=0.0, sheen=0.0):
 
 def painted(rough=0.5, coat=0.12, sss=0.3):
     """Material que usa a cor pintada em cada vértice por `paint`."""
-    m = mat('#ffffff', rough, coat, sss, 0.0, 0.0, 1e-6)
+    m = mat('#ffffff', rough, coat, sss + 1e-6)
     nodes = m.node_tree.nodes
     if not any(n.type == 'VERTEX_COLOR' for n in nodes):
         c = nodes.new('ShaderNodeVertexColor')

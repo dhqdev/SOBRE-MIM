@@ -9,7 +9,15 @@ def _step(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-SKIN, BLUSH, HAIR = '#f3c2a4', '#ea957f', '#17100d'
+SKIN, BLUSH, HAIR = '#f6c3a2', '#f09c84', '#21150f'
+
+
+def _thin(o, triangles):
+    """Tira o excesso de triângulos só das peças muito finas; a pele fica inteira, para não ganhar furinhos."""
+    m = o.modifiers.new('d', 'DECIMATE')
+    m.ratio = min(1, triangles / sum(len(p.vertices) - 2 for p in o.data.polygons))
+    apply([o])
+    return o
 
 
 def _bump(p, c, r):
@@ -20,18 +28,17 @@ def _bump(p, c, r):
 def skull():
     """O rosto dele: testa alta, maçãs altas de quem sorri e maxilar que fecha no queixo."""
     clay = mat(SKIN)
-    parts = [ball((0, .10, .30), (.74, .80, .66), clay), ball((0, -.10, -.12), (.66, .66, .70), clay),
-             ball((0, -.16, -.50), (.47, .50, .36), clay), ball((0, -.44, -.74), (.27, .24, .20), clay)]
+    parts = [ball((0, .10, .30), (.74, .80, .68), clay), ball((0, -.09, -.12), (.68, .66, .70), clay),
+             ball((0, -.17, -.48), (.52, .52, .38), clay), ball((0, -.40, -.76), (.30, .26, .20), clay)]
     for s in (-1, 1):
-        parts += [ball((s * .36, -.06, -.42), (.24, .34, .26), clay), ball((s * .37, -.50, -.20), (.21, .20, .16), clay)]
-    parts.append(tube([(-.46, -.52, .20), (-.2, -.68, .19), (0, -.70, .16), (.2, -.68, .19), (.46, -.52, .20)], .075, clay, [.6, 1, .8, 1, .6]))
-    return melt(parts, .032, 14)
+        parts += [ball((s * .37, -.08, -.42), (.24, .36, .28), clay), ball((s * .33, -.47, -.20), (.24, .20, .20), clay)]
+    return melt(parts, .032, 34)
 
 
 def _hairline(x):
     """Altura onde o cabelo começa na testa; as entradas sobem dos lados."""
     x = abs(x)
-    return .67 + .075 * _step(.08, .40, x) - .26 * _step(.46, .66, x)
+    return .66 + .06 * _step(.10, .42, x) - .26 * _step(.47, .67, x)
 
 
 def _temple(z):
@@ -42,16 +49,20 @@ def _temple(z):
 def _side(p):
     """Quanto do lado da cabeça é cabelo raspado (degradê), de 0 a 1."""
     edge = _temple(p.z)
-    return _step(edge - .035, edge + .045, p.y) * _step(-.16, .40, p.z) * _step(.40, .56, abs(p.x) + max(0, p.y))
+    return _step(edge - .05, edge + .09, p.y) * _step(-.22, .14, p.z) * _step(.40, .56, abs(p.x) + max(0, p.y))
+
+
+def _mouth(x, z):
+    """Distância até a pele limpa em volta da boca; negativa por dentro."""
+    return ((abs(x) / .345) ** 2.5 + (abs(z + .572) / .188) ** 2.5) ** (1 / 2.5) - 1
 
 
 def _goatee(x, z):
     """Cavanhaque: bigode que desce pelos cantos da boca e fecha no queixo. Positivo por dentro."""
     ax = abs(x)
-    top = -.312 + .018 * math.exp(-((ax - .11) / .08) ** 2) - .9 * max(0, ax - .24) ** 1.6
-    side = .425 - .15 * _step(-.68, -.98, z)
-    lip = ((ax / .350) ** 2.4 + (abs(z + .570) / .180) ** 2.4) ** (1 / 2.4) - 1
-    return min(top - z, (side - ax), lip * .22)
+    top = -.325 + .014 * math.exp(-((ax - .10) / .08) ** 2) - 1.1 * max(0, ax - .22) ** 1.6
+    side = .405 - .17 * _step(-.62, -.96, z)
+    return min(top - z, (side - ax), _mouth(x, z) * .22)
 
 
 def head():
@@ -60,33 +71,34 @@ def head():
 
     def tone(p):
         c = SKIN
-        pink = max(_bump(p, (s * .40, -.66, -.17), .34) for s in (-1, 1)) * .42
+        pink = max(_bump(p, (s * .42, -.62, -.20), .36) for s in (-1, 1)) * .34
         c = blend(c, BLUSH, pink)
         if p.y < .15:
             # barba por fazer no maxilar e em volta do cavanhaque
             jaw = _step(-.26, -.52, p.z) * _step(.10, -.05, p.y)
-            c = blend(c, '#b98d78', jaw * .42)
+            c = blend(c, '#cf9d82', jaw * .34 * _step(-.25, .1, _mouth(p.x, p.z)))
             if p.y < -.12:
-                c = blend(c, '#4a362d', _step(-.055, .03, _goatee(p.x, p.z)) * .9)
-        c = blend(c, '#1a1310', _side(p))
+                c = blend(c, '#4f382d', _step(-.01, .035, _goatee(p.x, p.z)) * .8)
+        fade = _side(p)
+        c = blend(blend(c, '#6e4a37', fade * 2), '#1a1310', fade * 2 - 1)
         top = _step(-.03, .05, p.z - _hairline(p.x)) if p.y < 0 else _step(-.45, .05, p.z)
         return blend(c, '#1a1310', top * _step(-.05, .35, p.z - .15))
     paint(base, tone)
     base.data.materials.clear()
-    base.data.materials.append(painted(.5, .12, .3))
+    base.data.materials.append(painted(.58, .0, .3))
     parts = [base]
     skin = mat(SKIN, .5, .12, .3)
-    rosy = mat('#ea9f86', .5, .12, .35)
+    rosy = mat('#eeac8d', .5, .12, .35)
 
     # nariz
-    parts.append(melt([tube([(0, -.70, .12), (0, -.80, -.06), (0, -.88, -.18)], .085, skin, [.7, .85, 1]), ball((0, -.885, -.20), (.115, .105, .098), skin),
-                       ball((-.095, -.80, -.225), (.075, .085, .062), skin), ball((.095, -.80, -.225), (.075, .085, .062), skin)], .018, 7, skin))
+    parts.append(melt([tube([(0, -.665, .10), (0, -.745, -.04), (0, -.80, -.14)], .078, skin, [.45, .8, 1]), ball((0, -.815, -.165), (.108, .098, .088), skin),
+                       ball((-.088, -.745, -.19), (.066, .078, .054), skin), ball((.088, -.745, -.19), (.066, .078, .054), skin)], .016, 9, skin))
     # orelhas à mostra
     for s in (-1, 1):
-        ear = melt([ball((0, 0, 0), (.05, .11, .17), rosy), ring((0, .01, .01), .115, .034, rosy, (0, PI / 2, 0), (1.45, 1, 1)),
-                    ball((-s * .05, -.02, -.02), (.07, .09, .15), rosy)], .018, 5, rosy)
-        ear.rotation_euler = (.10, s * .16, s * -.55)
-        ear.location = (s * .775, .02, -.16)
+        ear = melt([ball((0, 0, 0), (.045, .10, .155), rosy), ring((0, .01, .01), .105, .030, rosy, (0, PI / 2, 0), (1.45, 1, 1)),
+                    ball((-s * .05, -.02, -.02), (.07, .08, .14), rosy)], .018, 5, rosy)
+        ear.rotation_euler = (.12, s * .14, s * -.42)
+        ear.location = (s * .755, .05, -.10)
         parts.append(ear)
 
     # cabelo curto, com volume só em cima
@@ -95,7 +107,7 @@ def head():
     def edges(p):
         """Distância até a linha da frente (testa e têmporas) e até o degradê de baixo."""
         front = max(p.z - _hairline(p.x), p.y - _temple(p.z) - .03)
-        return front, p.z - (.40 - .18 * _step(.0, .7, p.y))
+        return front, p.z - (.31 - .16 * _step(.0, .7, p.y))
 
     def k_of(p):
         return min(edges(p))
@@ -103,7 +115,7 @@ def head():
     def hair(d):
         p = face.out(d)
         front, side = edges(p)
-        k = _step(0, .12, front) * (.10 + .90 * _step(.02, .42, side))
+        k = _step(0, .12, front) * (.08 + .92 * _step(.04, .48, side))
         top = _step(.30, .80, p.z)
         quiff = _step(.45, .85, p.z) * _step(.25, -.45, p.y)
         lock = math.sin((p.x * 1.0 + p.y * .55) * 17 + 1.5 * math.sin(p.y * 4)) * .5 + .5
@@ -112,41 +124,41 @@ def head():
         q.x += .05 * quiff * k
         q.y -= .03 * quiff * k
         return q
-    crown = shape(hair, dark, detail=7, keep=lambda d: k_of(face.out(d)) > -.004)
+    crown = shape(hair, dark, detail=7, keep=lambda d: k_of(face.out(d)) > -.022)
     m = crown.modifiers.new('s', 'SMOOTH')
     m.factor, m.iterations = .5, 6
     apply([crown])
-    parts.append(crown)
+    parts.append(_thin(crown, 8500))
 
     # cavanhaque
-    fuzz = mat('#261b16', .8, .0, .0)
+    fuzz = mat('#2a1c16', .78, .0, .0)
 
     def mask(d):
         p = face.out(d)
         return _goatee(p.x, p.z) if p.y < -.10 else -1
 
     def beard(d):
-        return face.out(d, -.006 + .036 * _step(0, .055, mask(d)))
-    goat = shape(beard, fuzz, detail=7, keep=lambda d: d.z < 0 and d.y < 0 and mask(d) > -.008)
+        return face.out(d, -.014 + .036 * _step(-.016, .05, mask(d)))
+    goat = shape(beard, fuzz, detail=7, keep=lambda d: d.z < 0 and d.y < 0 and mask(d) > -.035)
     m = goat.modifiers.new('s', 'SMOOTH')
     m.factor, m.iterations = .5, 9
     apply([goat])
-    parts.append(goat)
+    parts.append(_thin(goat, 7000))
 
     # sorriso aberto, com os dentes de cima
     def up(x):
-        return -.424 + .20 * x * x
+        return -.432 + .42 * x * x
 
     def low(x):
-        return -.556 + 1.45 * x * x
+        return -.575 + 1.72 * x * x
 
-    W = .312
+    W = .328
     parts.append(drape(face, lambda u, v: ((u * 2 - 1) * W, up((u * 2 - 1) * W) * (1 - v) + min(up((u * 2 - 1) * W), low((u * 2 - 1) * W)) * v), .006,
                        mat('#ffffff', .22, .7, .1), 44, 8))
-    lip = mat('#cf8472', .5, .15, .25)
+    lip = mat('#dd9a86', .5, .15, .25)
     xs = [i / 8 * 2 - 1 for i in range(9)]
-    parts.append(tube([face.front(x * .325, up(x * .325) + .010, .004) for x in xs], .018, mat('#b9705f', .5, .15, .2), [.5, .8, 1, 1.1, .95, 1.1, 1, .8, .5]))
-    parts.append(tube([face.front(x * .318, low(x * .318) - .018, .002) for x in xs], .030, lip, [.35, .6, .9, 1.1, 1.15, 1.1, .9, .6, .35]))
+    parts.append(tube([face.front(x * .322, up(x * .322) + .006, .003) for x in xs], .014, mat('#a8614f', .5, .15, .2), [.4, .7, .9, 1, .9, 1, .9, .7, .4]))
+    parts.append(tube([face.front(x * .318, low(x * .318) - .014, .002) for x in xs], .021, lip, [.35, .6, .9, 1.1, 1.15, 1.1, .9, .6, .35]))
     h = join(parts, 'david_head')
 
     brow = mat('#241914', .65, .08, .05)
@@ -154,26 +166,29 @@ def head():
     for s, side in ((-1, 'l'), (1, 'r')):
         out += _eye(face, s, side)
         # sobrancelhas grossas, mais cheias perto do nariz
-        pts = [(s * .165, .236), (s * .27, .262), (s * .39, .262), (s * .545, .185)]
-        b = tube([face.front(x, z, .016) for x, z in pts], .041, brow, [.85, 1.08, .95, .35])
+        pts = [(s * .150, .306), (s * .26, .328), (s * .40, .322), (s * .550, .246)]
+        b = tube([face.front(x, z, .010) for x, z in pts], .036, brow, [.80, 1.12, 1, .35])
         b.name = 'david_brow_' + side
-        out.append(pivot(b, face.front(s * .34, .22)))
+        out.append(pivot(b, face.front(s * .34, .27)))
     return out
 
 
 def _eye(face, s, side):
     """Olho castanho com pálpebras. O globo gira para olhar; a pálpebra de cima gira para piscar."""
-    r = .170
-    at = face.front(s * .292, .022) + Vector((0, r * .66, 0))
+    r = .196
+    at = face.front(s * .300, .045) + Vector((0, r * .70, 0))
     turn = Matrix.Rotation(s * .16, 4, 'Z')
 
     globe = ball((0, 0, 0), r, mat('#fffaf5', .12, .9, .05), detail=4)
     pieces = [globe]
-    for angle, k, color in ((.66, 1.006, '#2e1a11'), (.59, 1.010, '#6d4226'), (.34, 1.014, '#120c0a')):
+    for angle, k, color in ((.68, 1.008, '#2b1710'), (.61, 1.018, '#7a4a29'), (.36, 1.028, '#0f0a08')):
         disc = [(r * k * math.sin(angle * i / 6), r * k * math.cos(angle * i / 6)) for i in range(7)]
         pieces.append(lathe(disc[::-1], mat(color, .1, 1, 0), rot=(PI / 2, 0, 0), steps=40))
     white = mat('#ffffff', .3, 0, 0, glow=.9)
-    pieces += [ball((-.045, -r * .985, .058), (.027, .012, .030), white, detail=3), ball((.045, -r * .99, -.045), (.012, .008, .013), white, detail=3)]
+    # os reflexos ficam rentes ao olho, para a pálpebra passar por cima deles
+    for x, z, size in ((-.052, .064, .036), (.052, -.052, .0155)):
+        d = Vector((x, -math.sqrt(r * r - x * x - z * z), z)).normalized()
+        pieces.append(ball(d * r * 1.034, (size, .004, size * 1.06), white, d.to_track_quat('-Y', 'Z').to_euler(), detail=3))
     e = join(pieces, 'david_eye_' + side)
     e.location = at
 
@@ -186,15 +201,15 @@ def _eye(face, s, side):
     def rim(angle, k, t, color):
         pts = [(math.cos(a) * r * k, -math.sin(a) * r * k * math.cos(angle), math.sin(a) * r * k * math.sin(angle)) for a in [PI * i / 12 for i in range(13)]]
         return tube(pts, t, mat(color, .5, .1, .1), [.5] + [1] * 11 + [.5])
-    top = join([lid(.64, 2.9, 1.055, '#e8ae90'), rim(.64, 1.05, .015, '#2a1a14')], 'david_lid_' + side)
-    under = join([lid(-2.9, -.38, 1.05, '#eab091'), rim(-.38, 1.045, .009, '#c98a70')], 'david_under_' + side)
+    top = join([lid(.80, 2.9, 1.072, '#ecb192'), rim(.80, 1.066, .017, '#22140f')], 'david_lid_' + side)
+    under = join([lid(-2.9, -.60, 1.045, '#efb797'), rim(-.60, 1.035, .006, '#e2a88c')], 'david_under_' + side)
     for o in (top, under):
         o.data.transform(turn)
         o.location = at
     return [e, top, under]
 
 
-SUIT, SHIRT, TIE = '#9aa4b2', '#d6e8fb', '#5fbbe6'
+SUIT, SHIRT, TIE = '#6d86b3', '#eef5ff', '#45b0ee'
 
 
 def body():
@@ -209,8 +224,9 @@ def body():
     top, end = .92, -.05
     front = drape(chest, lambda u, v: ((u * 2 - 1) * (.33 * (1 - v) + .02), top + (end - top) * v), .014, shirt, 20, 24)
     tie = drape(chest, lambda u, v: ((u * 2 - 1) * (.052 + .06 * v), top - .10 + (end - top + .06) * v), .040, silk, 8, 24, .03)
-    knot = melt([ball((0, -.36, .90), (.085, .07, .075), silk), ball((0, -.38, .83), (.055, .055, .06), silk)], .018, 4, silk)
-    lapel = mat('#8b95a4', .72, .03, .05, sheen=.3)
+    # nó em trapézio: largo em cima, estreito onde a gravata começa
+    knot = extrude(rounded([(-.074, .066), (.074, .066), (.036, -.066), (-.036, -.066)], .03), .13, silk, .05, (0, -.372, .868), (-.12, 0, 0))
+    lapel = mat('#5a739f', .72, .03, .05, sheen=.3)
     flaps = []
     for s in (-1, 1):
         def fold(u, v, s=s):
@@ -229,7 +245,7 @@ def body():
             z = 1.13 - .07 * (1 - u) ** 2 - v * (.15 + .13 * (1 - u) ** 5)
             return s * wide * math.sin(a), .04 - wide * .98 * math.cos(a), z
         flaps.append(sheet(fold, shirt, 36, 6, .03))
-    return join([torso, neck, front, tie, knot, *flaps], 'david_body')
+    return join([_thin(torso, 5200), neck, front, tie, knot, *flaps], 'david_body')
 
 
 SHOULDER, ELBOW, WRIST = Vector((.74, .02, .50)), Vector((1.0, -.20, .04)), Vector((.46, -1.06, -.06))
@@ -241,10 +257,10 @@ def arm(s):
     flip = Vector((s, 1, 1))
     a, b, c = (Vector(p * f for p, f in zip(v, flip)) for v in (SHOULDER, ELBOW, WRIST))
     side = 'l' if s < 0 else 'r'
-    upper = melt([tube([a, a.lerp(b, .5) + Vector((s * .06, 0, 0)), b], .205, cloth, [1.15, 1.08, 1])], .04, 6)
+    upper = melt([tube([a, a.lerp(b, .5) + Vector((s * .06, 0, 0)), b], .205, cloth, [1.15, 1.06, .88])], .035, 6)
     upper.name = 'david_arm_' + side
     way = (c - b).normalized()
-    sleeve = melt([tube([b, b.lerp(c, .5), c - way * .10], .2, cloth, [1.0, .95, .84])], .04, 6)
+    sleeve = melt([tube([b, b.lerp(c, .5), c - way * .10], .2, cloth, [1.02, .95, .84])], .035, 6)
     turn = way.to_track_quat('Z', 'Y').to_euler()
     cuff = puck(c - way * .01, .166, .15, mat(SHIRT, .6, .05, .1), .03, turn)
     fore = join([sleeve, cuff], 'david_fore_' + side)
@@ -253,11 +269,11 @@ def arm(s):
 
 def hand(s):
     skin = mat(SKIN, .5, .12, .3)
-    parts = [ball((0, 0, 0), (.15, .17, .10), skin)]
-    for x in (-.10, -.035, .035, .10):
-        parts.append(tube([(x, -.08, .01), (x * 1.22, -.24, .02), (x * 1.34, -.36 + abs(x) * .35, .0)], .044, skin))
-    parts.append(tube([(-s * .09, .03, 0), (-s * .21, -.06, .0), (-s * .25, -.15, .0)], .048, skin))
-    o = melt(parts, .02, 4)
+    parts = [ball((0, 0, 0), (.155, .17, .095), skin)]
+    for x in (-.117, -.040, .040, .117):
+        parts.append(tube([(x, -.08, .01), (x * 1.30, -.27, .02), (x * 1.55, -.42 + abs(x) * .55, .0)], .042, skin, [1, .98, .92]))
+    parts.append(tube([(-s * .09, .04, 0), (-s * .22, -.05, .0), (-s * .275, -.16, .0)], .046, skin))
+    o = melt(parts, .015, 4)
     o.name = 'david_hand_' + ('l' if s < 0 else 'r')
     o.location = (s * .36, -1.20, -.07)
     o.rotation_euler = (0, 0, s * .5)
@@ -268,13 +284,13 @@ def laptop():
     """Visto de trás: quem olha a página vê a tampa."""
     grey = mat('#d9d5ea', 0.3, 0.5, 0, .25)
     dark = mat('#2a2536', 0.35, 0.5, 0.02)
-    base = box((0, 0, .05), (1.62, 1.08, .09), grey, .04)
-    keys = box((0, .10, .098), (1.40, .52, .02), dark, .008)
-    lid = box((0, 0, .47), (1.62, .075, .96), grey, .036)
-    screen = box((0, .037, .48), (1.50, .012, .84), mat('#b79bff', .4, 0, 0, glow=1.6), .004)
-    logo = text('d.', .40, .02, mat('#8b5cf6', .3, .5, 0, glow=.8), (0, -.045, .48), bevel=.006)
+    base = box((0, 0, .05), (1.42, 1.0, .09), grey, .04)
+    keys = box((0, .10, .098), (1.22, .48, .02), dark, .008)
+    lid = box((0, 0, .39), (1.42, .07, .78), grey, .034)
+    screen = box((0, .034, .40), (1.31, .012, .67), mat('#b79bff', .4, 0, 0, glow=1.6), .004)
+    logo = text('d.', .34, .02, mat('#8b5cf6', .3, .5, 0, glow=.8), (0, -.043, .39), bevel=.006)
     top = join([lid, screen, logo])
-    top.rotation_euler = (.30, 0, 0)
+    top.rotation_euler = (.34, 0, 0)
     top.location = (0, -.53, .07)
     return join([base, keys, top], 'laptop')
 
@@ -308,6 +324,9 @@ def desk():
     return join([top, edge, *legs], 'desk')
 
 
+HEAD = .94  # a cabeça é grande, de desenho, mas não tanto que esconda os ombros
+
+
 def scene():
     """Tudo no lugar: o tampo da mesa fica em z = 0."""
     d = desk()
@@ -326,5 +345,6 @@ def scene():
         o.location += off
     h = head()
     for o in h:
-        o.location += off + Vector((0, -.04, 2.0))
+        o.data.transform(Matrix.Scale(HEAD, 4))
+        o.location = o.location * HEAD + off + Vector((0, -.04, 2.0))
     return [d, lap, m, p, b, *arms, *hands, *h]
