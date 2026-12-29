@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Signature from './Signature';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
+import { useScrollFrame } from '@/hooks/useScrollFrame';
 import { WHATSAPP_URL } from '@/lib/contact';
 import { PAGES } from '@/lib/seo';
 import { EMAIL, LINKS } from '@/lib/site';
@@ -16,23 +17,13 @@ const Contact = () => {
   const calm = usePrefersReducedMotion();
 
   // O cenário sobe um pouquinho mais devagar que a página ao entrar na tela.
-  useEffect(() => {
+  useScrollFrame(() => {
     const footer = footerRef.current;
     const image = imageRef.current;
-    if (!footer || !image || calm) return;
-    const update = () => {
-      const top = footer.getBoundingClientRect().top / window.innerHeight;
-      image.style.transform = `translateY(${Math.min(1, Math.max(0, top)) * -5}%)`;
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-      image.style.transform = '';
-    };
-  }, [calm]);
+    if (!footer || !image) return;
+    const top = footer.getBoundingClientRect().top / window.innerHeight;
+    if (top <= 1.1) image.style.transform = `translate3d(0, ${Math.min(1, Math.max(0, top)) * -5}%, 0)`;
+  }, !calm);
 
   return (
     <footer

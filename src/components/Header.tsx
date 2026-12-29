@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useScrollFrame } from '@/hooks/useScrollFrame';
 import { PAGES } from '@/lib/seo';
 
 const NAV = [
@@ -16,30 +17,24 @@ const Header = () => {
   const [active, setActive] = useState(-1);
   const [x, setX] = useState(0);
 
-  useEffect(() => {
-    const update = () => {
-      const middle = window.innerHeight * 0.45;
-      let current = -1;
-      NAV.forEach(({ id }, index) => {
-        const section = document.getElementById(id);
-        if (section && section.getBoundingClientRect().top <= middle) current = index;
-      });
-      // No fim da página vale o contato, mesmo que ele não chegue ao meio da tela.
-      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) {
-        current = NAV.length - 1;
-      }
-      setActive(current);
-      const link = linksRef.current[current];
-      if (link) setX(link.offsetLeft + link.offsetWidth / 2);
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-    };
-  }, [pathname]);
+  const update = () => {
+    const middle = window.innerHeight * 0.45;
+    let current = -1;
+    NAV.forEach(({ id }, index) => {
+      const section = document.getElementById(id);
+      if (section && section.getBoundingClientRect().top <= middle) current = index;
+    });
+    // No fim da página vale o contato, mesmo que ele não chegue ao meio da tela.
+    if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) {
+      current = NAV.length - 1;
+    }
+    setActive(current);
+    const link = linksRef.current[current];
+    if (link) setX(link.offsetLeft + link.offsetWidth / 2);
+  };
+  useScrollFrame(update);
+  // Ao trocar de página as seções mudam sem haver rolagem.
+  useEffect(update, [pathname]);
 
   return (
     <header className="sticky top-0 z-50 bg-background">

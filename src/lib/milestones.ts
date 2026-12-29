@@ -83,42 +83,18 @@ export interface Step {
   year: string;
   title: string;
   place: string;
-  text: string;
+  /** Objeto em 3D que ilustra o passo (scripts/3d/steps.py). */
+  image: string;
   current?: boolean;
 }
 
-/** O resumo da página inicial, do mais recente para o mais antigo. */
+const step = (name: string) => `/media/3d/trajetoria/${name}.webp`;
+
+/** O resumo da página inicial, na ordem em que aconteceu. */
 export const trajectory: Step[] = [
-  {
-    year: '2026',
-    title: 'Pós-graduação em Agentes de IA',
-    place: 'FIAP',
-    text: 'Em andamento, até agosto de 2027.',
-    current: true,
-  },
-  {
-    year: '2026',
-    title: 'Engenheiro de software, P&D',
-    place: 'GRV Software',
-    text: 'Lidero o módulo financeiro do ERP: contas, faturamento, fluxo de caixa e conciliação bancária.',
-    current: true,
-  },
-  {
-    year: '2024',
-    title: 'Desenvolvedor full-stack trainee',
-    place: 'GRV Software',
-    text: 'ERP em Frappe e o Aponta-Web, painel em Vue e Python que deu 80% mais visibilidade aos dados da operação.',
-  },
-  {
-    year: '2022',
-    title: 'Infraestrutura',
-    place: 'BRF-PET',
-    text: 'Comecei como jovem aprendiz e virei estagiário: rede, servidores e automação de rotinas.',
-  },
-  {
-    year: '2022',
-    title: 'Ciência da Computação',
-    place: 'Unimetrocamp',
-    text: 'Bacharelado concluído em julho de 2026.',
-  },
+  { year: '2022', title: 'Infraestrutura', place: 'BRF-PET', image: step('servidor') },
+  { year: '2024', title: 'Desenvolvedor full-stack', place: 'GRV Software', image: step('codigo') },
+  { year: '2026', title: 'Ciência da Computação', place: 'Unimetrocamp', image: step('formatura') },
+  { year: 'Hoje', title: 'Engenheiro de software, líder do financeiro do ERP', place: 'GRV Software', image: step('financeiro'), current: true },
+  { year: 'Hoje', title: 'Pós em Agentes de IA', place: 'FIAP', image: step('agentes'), current: true },
 ];

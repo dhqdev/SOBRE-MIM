@@ -11,7 +11,7 @@ const escape = (value: string) =>
 
 export const renderHead = ({ path, title, description, hidden }: Page) => {
   const url = `${SITE_URL}${path}`;
-  const image = `${SITE_URL}/media/og-card.png`;
+  const image = `${SITE_URL}/media/og-card.jpg`;
   const tags = [
     `<title>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}" />`,

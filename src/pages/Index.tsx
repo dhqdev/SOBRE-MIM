@@ -1,6 +1,5 @@
-import Featured from '@/components/home/Featured';
 import Hero from '@/components/home/Hero';
-import MoreProjects from '@/components/home/MoreProjects';
+import Projects from '@/components/home/Projects';
 import Trajectory from '@/components/home/Trajectory';
 import { usePage } from '@/hooks/usePage';
 import { useSite } from '@/hooks/useSite';
@@ -13,8 +12,7 @@ const Index = () => {
   return (
     <>
       <Hero />
-      <Featured />
-      <MoreProjects />
+      <Projects />
       <Trajectory onOpenExperiences={openExperiences} />
     </>
   );

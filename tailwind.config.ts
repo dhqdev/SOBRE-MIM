@@ -26,13 +26,6 @@ export default {
         accent: token('accent'),
         online: token('online'),
         horizon: token('horizon'),
-        tint: {
-          laranja: token('tint-laranja'),
-          lilas: token('tint-lilas'),
-          verde: token('tint-verde'),
-          azul: token('tint-azul'),
-          noite: token('tint-noite'),
-        },
       },
       fontFamily: {
         sans: ['"Geist Variable"', 'system-ui', 'sans-serif'],

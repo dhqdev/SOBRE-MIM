@@ -18,7 +18,7 @@ Site pessoal com meus projetos, minha trajetória e um jeito direto de falar com
 | --------- | ------------------------------------------------------ |
 | Build     | Vite 5 e TypeScript                                    |
 | Interface | React 18, React Router e Tailwind CSS                  |
-| 3D        | three.js (só em `/sitio`)                              |
+| 3D        | three.js na abertura e em `/sitio`; imagens feitas no Blender |
 | Servidor  | Funções da Vercel em `api/`, com Upstash Redis opcional |
 | Deploy    | Vercel                                                 |
 
@@ -57,9 +57,10 @@ recebe o título e a descrição certos. Um endereço que não existe mostra
 ```
 api/                 # funções da Vercel: GitHub, mural e ranking do jogo
 scripts/prerender.mjs
+scripts/3d/          # modelos em 3D (Blender) e as telas dos projetos
 src/
 ├── components/
-│   ├── home/        # Hero, Featured, MoreProjects, Trajectory
+│   ├── home/        # Hero, Stage, Projects, Trajectory
 │   ├── lab/         # Terminal, VisitorWall, GitHubPanel, RepoGraph
 │   ├── Header       # menu do topo
 │   ├── Contact      # contato e entrada do sítio 3D
@@ -68,6 +69,7 @@ src/
 ├── hooks/
 ├── lib/             # conteúdo e regras, sem visual
 ├── pages/           # Index, Lab, World e NotFound
+├── stage/           # a cena 3D da abertura
 └── world/           # o sítio 3D
 ```
 
@@ -76,6 +78,7 @@ src/
 | O que                                    | Arquivo                               |
 | ---------------------------------------- | ------------------------------------- |
 | Projetos da página inicial               | `src/lib/projects.ts`                 |
+| Bonecos da abertura e onde eles ficam    | `src/stage/cast.ts`                   |
 | Brinquedos do parque no sítio 3D         | `src/world/rides.ts`                  |
 | Trajetória                               | `src/lib/milestones.ts`               |
 | Texto de abertura                        | `src/components/home/Hero.tsx`        |
@@ -85,9 +88,35 @@ src/
 | Repositórios escondidos ou em destaque   | `src/lib/github.ts` e `api/github.ts` |
 | Cores e tamanhos                         | `src/index.css` (variáveis no topo)   |
 | Currículo em PDF                         | `public/CV-David.pdf`                 |
-| Imagem que aparece ao compartilhar       | `public/media/og-card.png`            |
+| Imagem que aparece ao compartilhar       | `public/media/og-card.jpg`            |
 
 As cores seguem o tema claro ou escuro do aparelho. O sítio 3D é sempre escuro.
+
+## Imagens em 3D
+
+O David, os bonecos dos projetos, os aparelhos com as telas e os objetos da
+trajetória são modelados por código, em `scripts/3d/`, e gravados prontos em
+`public/media/3d/`. O site não precisa do Blender para nada; ele só entra quando
+uma imagem muda:
+
+```bash
+pip install bpy pillow numpy   # Python 3.13
+cd scripts/3d
+
+# trocar a tela de um projeto: coloque a nova em telas/ e refaça o aparelho
+python devices.py "$PWD/telas" /tmp/telas 1160 16 comandou
+python pack.py telas /tmp/telas
+
+# refazer um boneco (toys.py) ou um objeto da trajetória (steps.py)
+python toys_render.py /tmp/bonecos 760 72 comandou && python pack.py bonecos /tmp/bonecos
+python steps.py /tmp/trajetoria 480 40 servidor && python pack.py trajetoria /tmp/trajetoria
+
+# refazer a cena da abertura (o comando do gltf-transform está em export_glb.py)
+python export_glb.py /tmp/cena.glb
+```
+
+Para um projeto novo: inclua em `src/lib/projects.ts`, faça o boneco em `toys.py`,
+o aparelho em `devices.py` e rode os comandos acima com o `slug` dele.
 
 ## Ligando o mural e o ranking
 

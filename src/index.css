@@ -5,7 +5,8 @@
 @tailwind utilities;
 
 /* Design system: fundo limpo, texto quase preto, um roxo usado só como ponto e
-   uma cor suave por projeto. O site segue o tema do aparelho. O escuro é o
+   uma cor por projeto. As figuras em 3D são imagens prontas (public/media/3d),
+   menos a cena da abertura, que é three.js (src/stage). O site segue o tema do aparelho. O escuro é o
    padrão deste bloco e o claro vem logo abaixo; assim o sítio 3D, que é sempre
    escuro, só precisa marcar data-theme="dark" no <html>. */
 
@@ -21,11 +22,10 @@
     --accent: 255 91.7% 76.3%;
     --online: 151 69.2% 58%;
 
-    --tint-laranja: 24 45.8% 11.6%;
-    --tint-lilas: 256 39.5% 14.9%;
-    --tint-verde: 153 38.5% 10.2%;
-    --tint-azul: 220 53.4% 14.3%;
-    --tint-noite: 227 40% 13.7%;
+    /* Cartão de projeto: a cor vem do --hue de cada um. */
+    --tile-s: 42%;
+    --tile-l: 15%;
+    --tile-glow: 34%;
 
     /* Cor do céu do rodapé enquanto a imagem do sítio não chega. */
     --horizon: 227 61.3% 12.2%;
@@ -43,11 +43,9 @@
       --accent: 259 78.1% 55.3%;
       --online: 149 70.6% 28%;
 
-      --tint-laranja: 27 100% 94.3%;
-      --tint-lilas: 258 100% 95.3%;
-      --tint-verde: 145 44.2% 91.6%;
-      --tint-azul: 219 100% 94.3%;
-      --tint-noite: 228 40% 11.8%;
+      --tile-s: 92%;
+      --tile-l: 91%;
+      --tile-glow: 99%;
 
       --horizon: 213 71.9% 65.1%;
     }
@@ -90,22 +88,186 @@
     }
   }
 
-  /* Título à esquerda, conteúdo à direita. No celular, um embaixo do outro. */
-  .two-columns {
-    @apply grid gap-7 pt-20 desk:grid-cols-[4fr_8fr] desk:gap-6 desk:pt-32;
-  }
-
-  .two-columns > * {
-    min-width: 0;
-  }
-
   .section-title {
     @apply text-[32px] font-semibold leading-[1.1] tracking-[-0.035em] desk:text-[38px];
   }
 
-  /* Observação curta embaixo do título da seção. */
-  .aside {
-    @apply mt-3.5 max-w-[300px] text-balance text-[17px] text-muted-foreground;
+  .big-title {
+    @apply text-[clamp(38px,5vw,68px)] font-semibold leading-[1.02] tracking-[-0.045em];
+  }
+
+  /* --- abertura --- */
+  .hero {
+    @apply relative overflow-hidden pt-7;
+  }
+
+  .hero-text {
+    @apply relative;
+  }
+
+  .stage {
+    position: relative;
+    height: min(136vw, 640px);
+    padding-bottom: 30px;
+  }
+
+  /* Luz lilás atrás do David. */
+  .stage::before {
+    content: '';
+    position: absolute;
+    inset: 4% 4% 6%;
+    background: radial-gradient(closest-side, hsl(var(--accent) / 0.26), hsl(var(--accent) / 0.08) 62%, transparent);
+  }
+
+  .stage-canvas {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* O dedo continua rolando a página; só o movimento de lado gira o boneco. */
+    touch-action: pan-y;
+  }
+
+  .stage-still {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    object-fit: contain;
+  }
+
+  .stage-label {
+    @apply pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-full bg-foreground px-3.5 py-1.5 text-[15px] font-medium leading-tight text-background opacity-0;
+    transition: opacity 0.2s;
+  }
+
+  .stage-label[data-on='sim'] {
+    opacity: 1;
+  }
+
+  .stage-hint {
+    @apply pointer-events-none absolute inset-x-0 bottom-0 text-center text-[15px] text-muted-foreground;
+    transition: opacity 0.8s ease-out 1.4s;
+  }
+
+  @media (max-width: 859px) {
+    .hero {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+  }
+
+  @screen desk {
+    .hero {
+      display: grid;
+      align-items: center;
+      padding-top: 0;
+      height: clamp(560px, 100svh - 72px, 820px);
+    }
+
+    .hero > * {
+      grid-area: 1 / 1;
+    }
+
+    .hero-text {
+      padding-bottom: 5vh;
+      /* O mouse passa pelo texto e chega à cena; só os links seguram o clique. */
+      pointer-events: none;
+    }
+
+    .hero-text a {
+      pointer-events: auto;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      padding-bottom: 0;
+    }
+
+    .stage::before {
+      inset: 0 auto 0 calc(50% - 160px);
+      width: 860px;
+    }
+
+    .stage-still {
+      width: min(1200px, 100% - 48px);
+      margin-inline: auto;
+      object-position: right center;
+    }
+
+    .stage-hint {
+      left: calc(50% - 40px);
+      right: calc(50% - 600px);
+      bottom: 22px;
+    }
+  }
+
+  /* --- cartões de projeto ---
+     .scene dá a perspectiva, .tilt inclina (useTilt) e cada camada fica a uma
+     distância: fundo, aparelho e boneco. */
+  .scene {
+    @apply relative;
+    perspective: 1300px;
+  }
+
+  .scene:hover {
+    z-index: 1;
+  }
+
+  .tilt {
+    transform-style: preserve-3d;
+  }
+
+  .tilt[data-tilt] {
+    @apply relative;
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  }
+
+  .tile {
+    @apply absolute inset-0 rounded-[32px];
+    background:
+      radial-gradient(120% 90% at 18% 0%, hsl(var(--hue) var(--tile-s) var(--tile-glow) / 0.55), transparent 62%),
+      hsl(var(--hue) var(--tile-s) var(--tile-l));
+    box-shadow: inset 0 1.5px 0 hsl(var(--hue) 100% 98% / 0.35);
+  }
+
+  .device {
+    /* Fica na frente do link que cobre o cartão; sem isto, engoliria o clique. */
+    pointer-events: none;
+    transform: translateZ(26px);
+  }
+
+  .toy {
+    @apply pointer-events-none absolute z-20 block;
+    transform: translateZ(70px);
+  }
+
+  /* No celular o boneco fica na frente do aparelho, longe do texto; no computador, sai pelo canto de cima. */
+  .toy-corner {
+    @apply -bottom-3 -right-2 w-[112px] desk:-right-1 desk:bottom-auto;
+  }
+
+  .toy-float,
+  .toy img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .toy img {
+    transform-origin: 50% 88%;
+  }
+
+  .pill {
+    @apply min-h-[42px] rounded-full px-[11px] text-[15px] font-medium desk:px-4 desk:text-[16px] text-muted-foreground transition-colors duration-200;
+  }
+
+  .pill:hover {
+    @apply text-foreground;
+  }
+
+  .pill[aria-pressed='true'] {
+    @apply bg-foreground text-background;
   }
 
   /* Botão principal: um por bloco. */
@@ -129,23 +291,86 @@
     background-size: 0 1.5px;
   }
 
-  /* Linha da trajetória: o traço cinza está sempre lá; o escuro cresce com a
-     rolagem (--p, de 0 a 1). As duas terminam no último ponto (--end). */
+  /* --- trajetória ---
+     O traço cinza está sempre lá; o escuro cresce com a rolagem (--p, de 0 a 1).
+     No celular a linha desce; no computador, vai da esquerda para a direita. */
+  .timeline {
+    @apply relative grid list-none gap-2 p-0;
+    --dot: 134px;
+  }
+
   .timeline::before,
   .timeline::after {
     content: '';
     position: absolute;
-    left: 5px;
-    top: 14px;
-    bottom: var(--end, 78px);
+    left: calc(var(--dot) + 5px);
+    top: 59px;
+    bottom: 59px;
     width: 2px;
     background: hsl(var(--border));
   }
 
   .timeline::after {
-    background: hsl(var(--foreground));
+    background: hsl(var(--accent));
     transform: scaleY(var(--p, 1));
-    transform-origin: top;
+    transform-origin: 0 0;
+  }
+
+  .step {
+    @apply relative grid min-h-[118px] items-center;
+    grid-template-columns: 118px 1fr;
+    column-gap: 52px;
+  }
+
+  .step-image {
+    @apply h-auto w-full;
+  }
+
+  .step-dot {
+    @apply absolute z-[1] h-3 w-3 rounded-full;
+    left: var(--dot);
+    top: calc(50% - 6px);
+    box-shadow: 0 0 0 5px hsl(var(--background));
+  }
+
+  @screen desk {
+    .timeline {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      column-gap: 20px;
+    }
+
+    .timeline::before,
+    .timeline::after {
+      left: 10%;
+      right: 10%;
+      top: 216px;
+      bottom: auto;
+      width: auto;
+      height: 2px;
+    }
+
+    .timeline::after {
+      transform: scaleX(var(--p, 1));
+    }
+
+    .step {
+      display: block;
+      text-align: center;
+    }
+
+    .step-image {
+      width: 200px;
+      margin: 0 auto;
+    }
+
+    .step-dot {
+      left: calc(50% - 6px);
+      top: 211px;
+    }
+
+    .step-text {
+      padding-top: 38px;
+    }
   }
 
   .signature path {
@@ -156,10 +381,10 @@
   }
 }
 
-/* As quatro animações da página: o título sobe, as telas entram, a linha
-   acompanha e a assinatura fecha. Nenhuma se repete sozinha, e quem pede menos
-   movimento no aparelho vê tudo parado. O HTML já chega visível: quem esconde
-   antes de animar é o useReveal, e só o que ainda está fora da tela. */
+/* Movimento: só `transform` e `opacity`, que não obrigam o navegador a refazer a
+   página. Quem pede menos movimento no aparelho vê tudo parado. O HTML já chega
+   visível: quem esconde antes de animar é o useReveal, e só o que ainda está
+   fora da tela. */
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
@@ -183,6 +408,49 @@
     transition:
       opacity 0.6s ease-out,
       transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+
+  /* O boneco balança devagar; ao apontar o cartão (ou chegar nele pela
+     abertura) ele amassa e pula, como em desenho animado. */
+  .toy-float {
+    animation: toy-float 3.6s ease-in-out infinite alternate;
+  }
+
+  .scene:nth-child(3n + 2) .toy-float {
+    animation-duration: 4.4s;
+    animation-delay: -2s;
+  }
+
+  .scene:nth-child(3n) .toy-float {
+    animation-duration: 4s;
+    animation-delay: -1s;
+  }
+
+  .scene[data-lit] .toy img {
+    animation: toy-hop 0.8s 0.5s 2;
+  }
+
+  @media (hover: hover) {
+    .scene:hover .toy img,
+    .step:hover .step-image {
+      animation: toy-hop 0.8s;
+    }
+  }
+
+  /* O aparelho se levanta conforme o cartão entra na tela, preso à rolagem. */
+  @supports (animation-timeline: view()) {
+    .device {
+      transform-origin: 50% 100%;
+      animation: device-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 42%;
+    }
+
+    .step-image {
+      animation: step-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
   }
 
   .signature[data-reveal] {
@@ -223,6 +491,30 @@
 
 @keyframes word-rise {
   from { transform: translateY(120%); }
+}
+
+@keyframes toy-float {
+  from { transform: translateY(5px) rotate(-1.6deg); }
+  to { transform: translateY(-7px) rotate(1.6deg); }
+}
+
+@keyframes toy-hop {
+  0% { transform: none; }
+  18% { transform: scale(1.1, 0.86); }
+  42% { transform: translateY(-15%) scale(0.95, 1.07); }
+  66% { transform: scale(1.07, 0.92); }
+  84% { transform: translateY(-3%) scale(0.99, 1.02); }
+  100% { transform: none; }
+}
+
+@keyframes device-rise {
+  from { transform: translate3d(0, 34px, 26px) rotateX(-16deg) scale(0.93); }
+  to { transform: translateZ(26px); }
+}
+
+@keyframes step-rise {
+  from { transform: translateY(26px) scale(0.8); opacity: 0.2; }
+  to { transform: none; opacity: 1; }
 }
 
 @keyframes appear {
