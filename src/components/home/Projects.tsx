@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useCrew } from '@/hooks/useCrew';
 import { useTilt } from '@/hooks/useTilt';
 import { featuredProjects, moreProjects } from '@/lib/projects';
 import { PAGES } from '@/lib/seo';
@@ -12,6 +13,7 @@ const SPAN = ['desk:col-span-3', 'desk:col-span-3', ...Array(6).fill('desk:col-s
 
 const Projects = () => {
   const ref = useTilt<HTMLElement>();
+  useCrew(ref);
 
   return (
     <section id="projetos" ref={ref} aria-labelledby="titulo-projetos" className="wrap pt-10 desk:pt-16">

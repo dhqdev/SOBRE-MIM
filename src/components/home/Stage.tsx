@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { projectAnchor, projects } from '@/lib/projects';
+import { canRun3D } from '@/lib/scene3d';
 
 const NAMES = Object.fromEntries(projects.map((project) => [project.slug, project.name]));
 
-const canRun3D = () => {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return false;
-  const probe = document.createElement('canvas').getContext('webgl2');
-  probe?.getExtension('WEBGL_lose_context')?.loseContext();
-  return !!probe;
-};
-
-/** Leva até o cartão do projeto e faz o boneco dele pular. */
+/** Leva até o cartão do projeto, e o boneco de lá recebe a pessoa. */
 const showProject = (slug: string) => {
   const card = document.getElementById(projectAnchor(slug));
   if (!card) return;
@@ -65,6 +58,7 @@ const Stage = () => {
             ref={canvasRef}
             role="img"
             aria-label="David em 3D, na mesa dele, com os bonecos dos projetos em volta"
+            data-on={mode === 'vivo' ? 'sim' : undefined}
             className="stage-canvas"
           />
           <span ref={labelRef} aria-hidden="true" data-on="nao" className="stage-label" />

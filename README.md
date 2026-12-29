@@ -96,8 +96,9 @@ As cores seguem o tema claro ou escuro do aparelho. O sítio 3D é sempre escuro
 
 O David, os bonecos dos projetos, os aparelhos com as telas e os objetos da
 trajetória são modelados por código, em `scripts/3d/`, e gravados prontos em
-`public/media/3d/`. O site não precisa do Blender para nada; ele só entra quando
-uma imagem muda:
+`public/media/3d/`. As partes que se mexem (olhos, cabeça, rabo, braço) são marcadas
+com `part(...)` em `toys.py`, e o gesto de cada boneco está em `src/stage/puppet.ts`.
+O site não precisa do Blender para nada; ele só entra quando uma imagem muda:
 
 ```bash
 pip install bpy pillow numpy   # Python 3.13
@@ -112,7 +113,7 @@ python toys_render.py /tmp/bonecos 760 72 comandou && python pack.py bonecos /tm
 python steps.py /tmp/trajetoria 480 40 servidor && python pack.py trajetoria /tmp/trajetoria
 
 # refazer a cena da abertura (o comando do gltf-transform está em export_glb.py)
-python export_glb.py /tmp/cena.glb
+python export_glb.py /tmp && python david_render.py /tmp/david.png 1200 1100 28
 ```
 
 Para um projeto novo: inclua em `src/lib/projects.ts`, faça o boneco em `toys.py`,

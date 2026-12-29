@@ -6,7 +6,8 @@ import math
 
 import bpy  # antes do bmesh, que só existe depois dele
 import bmesh
-from mathutils import Matrix, Vector, noise
+from mathutils import Euler, Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
 
 _mats = {}
 
@@ -46,6 +47,86 @@ def mat(color, rough=0.45, coat=0.25, sss=0.12, metal=0.0, glow=0.0, sheen=0.0):
     m.diffuse_color = c
     _mats[key] = m
     return m
+
+
+def painted(rough=0.5, coat=0.12, sss=0.3):
+    """Material que usa a cor pintada em cada vértice por `paint`."""
+    m = mat('#ffffff', rough, coat, sss, 0.0, 0.0, 1e-6)
+    nodes = m.node_tree.nodes
+    if not any(n.type == 'VERTEX_COLOR' for n in nodes):
+        c = nodes.new('ShaderNodeVertexColor')
+        c.layer_name = 'Cor'
+        b = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+        m.node_tree.links.new(c.outputs['Color'], b.inputs['Base Color'])
+    return m
+
+
+def blend(a, b, t):
+    """Mistura duas cores em hexadecimal; devolve hexadecimal."""
+    t = min(1, max(0, t))
+    x, y = (tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in (a, b))
+    return '#%02x%02x%02x' % tuple(round(i + (j - i) * t) for i, j in zip(x, y))
+
+
+def paint(o, fn):
+    """Pinta a peça: fn(ponto) devolve a cor em hexadecimal."""
+    a = o.data.color_attributes.new('Cor', 'FLOAT_COLOR', 'POINT')
+    for v in o.data.vertices:
+        a.data[v.index].color = _linear(fn(v.co))
+    return o
+
+
+class Surface:
+    """Consulta a superfície de uma peça pronta, para vestir outras em cima dela."""
+
+    def __init__(self, o):
+        me = o.data
+        self.tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
+
+    def out(self, d, grow=0.0):
+        """Ponto mais afastado na direção `d`, a partir da origem."""
+        d = Vector(d).normalized()
+        hit = self.tree.ray_cast(d * 6, -d)[0]
+        return (hit if hit else d * .5) + d * grow
+
+    def front(self, x, z, grow=0.0):
+        """Ponto da frente (-Y) nas coordenadas x e z."""
+        hit = self.tree.ray_cast(Vector((x, -6, z)), Vector((0, 1, 0)))[0]
+        if not hit:
+            hit = self.tree.find_nearest(Vector((x, -.4, z)))[0]
+        return hit + Vector((0, -grow, 0))
+
+
+def sheet(fn, material, nu=40, nv=12, thick=0.0, smooth=0):
+    """Folha macia: fn(u, v), de 0 a 1, devolve o ponto no espaço."""
+    bm = bmesh.new()
+    grid = [[bm.verts.new(fn(i / nu, j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    bm.normal_update()
+    # a frente da folha olha para fora do modelo
+    if sum(f.normal.dot(f.calc_center_median() * Vector((1, 1, 0))) for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('sheet')
+    bm.to_mesh(me)
+    bm.free()
+    o = _obj(me, material)
+    if smooth:
+        s = o.modifiers.new('s', 'SMOOTH')
+        s.factor, s.iterations = .5, smooth
+    if thick:
+        t = o.modifiers.new('t', 'SOLIDIFY')
+        t.thickness, t.offset = thick, 1
+        b = o.modifiers.new('b', 'BEVEL')
+        b.width, b.segments, b.limit_method, b.angle_limit = thick * .45, 3, 'ANGLE', 1.0
+    apply([o])
+    return o
+
+
+def drape(surface, fn, grow, material, nu=40, nv=12, thick=0.0, smooth=0):
+    """Pano sobre a frente de uma peça: fn(u, v) devolve (x, z), e a superfície dá a profundidade."""
+    return sheet(lambda u, v: surface.front(*fn(u, v), grow), material, nu, nv, thick, smooth)
 
 
 def _obj(mesh, material, loc=(0, 0, 0), rot=(0, 0, 0), smooth=True, name='o'):
@@ -305,6 +386,17 @@ def pivot(o, at):
     return o
 
 
+def part(objs, name, at, inside=None):
+    """Junta as peças em uma parte que se mexe no site, girando em torno de `at`.
+
+    `inside` é o nome da parte em que ela vai presa (os olhos vão junto com a cabeça).
+    """
+    o = pivot(join(list(objs)), at)
+    o.name = name
+    o['part'], o['inside'] = name, inside or ''
+    return o
+
+
 # --- rosto -----------------------------------------------------------------
 
 INK = '#17131f'
@@ -323,6 +415,11 @@ def eye(loc, r, tall=1.25, look=(0, 0), depth=0.45, yaw=0):
     o.data.transform(Matrix.Rotation(yaw, 4, 'Z'))
     o.location = loc
     return o
+
+
+def eyes(specs, inside=None):
+    """Os dois olhos como partes, para piscar. Cada item: (peças, centro)."""
+    return [part(objs, 'eye_' + side, at, inside) for side, (objs, at) in zip('lr', specs)]
 
 
 def smile(loc, w, r, material=None, curve=0.35, tilt=0.0, bow=0.0):
@@ -423,4 +520,4 @@ def render(path, w, h, samples=96):
     bpy.ops.render.render(write_still=True)
 
 
-__all__ = [n for n in dir() if not n.startswith('_')] + ['Vector', 'Matrix', 'noise', 'math']
+__all__ = [n for n in dir() if not n.startswith('_')] + ['Vector', 'Matrix', 'Euler', 'noise', 'math']

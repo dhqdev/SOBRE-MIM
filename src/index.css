@@ -65,6 +65,11 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Os bonecos passam um pouco da borda no celular; `clip` não atrapalha o menu fixo. */
+  #root {
+    overflow-x: clip;
+  }
+
   ::selection {
     background: hsl(var(--accent) / 0.25);
   }
@@ -126,6 +131,12 @@
     height: 100%;
     /* O dedo continua rolando a página; só o movimento de lado gira o boneco. */
     touch-action: pan-y;
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+  }
+
+  .stage-canvas[data-on] {
+    opacity: 1;
   }
 
   .stage-still {
@@ -247,15 +258,27 @@
     @apply -bottom-3 -right-2 w-[112px] desk:-right-1 desk:bottom-auto;
   }
 
-  .toy-float,
   .toy img {
     display: block;
     width: 100%;
     height: auto;
   }
 
-  .toy img {
-    transform-origin: 50% 88%;
+  /* O canvas passa 15% de cada lado da imagem (BLEED, em crew.ts). */
+  .toy canvas {
+    position: absolute;
+    inset: -15%;
+    width: 130%;
+    height: 130%;
+    opacity: 0;
+  }
+
+  .toy canvas[data-on] {
+    opacity: 1;
+  }
+
+  .toy canvas[data-on] + img {
+    visibility: hidden;
   }
 
   .pill {
@@ -410,30 +433,13 @@
       transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1);
   }
 
-  /* O boneco balança devagar; ao apontar o cartão (ou chegar nele pela
-     abertura) ele amassa e pula, como em desenho animado. */
-  .toy-float {
-    animation: toy-float 3.6s ease-in-out infinite alternate;
-  }
-
-  .scene:nth-child(3n + 2) .toy-float {
-    animation-duration: 4.4s;
-    animation-delay: -2s;
-  }
-
-  .scene:nth-child(3n) .toy-float {
-    animation-duration: 4s;
-    animation-delay: -1s;
-  }
-
-  .scene[data-lit] .toy img {
-    animation: toy-hop 0.8s 0.5s 2;
+  .step-image {
+    transition: transform 0.6s cubic-bezier(0.2, 0.75, 0.2, 1);
   }
 
   @media (hover: hover) {
-    .scene:hover .toy img,
     .step:hover .step-image {
-      animation: toy-hop 0.8s;
+      transform: translateY(-4px);
     }
   }
 
@@ -493,22 +499,8 @@
   from { transform: translateY(120%); }
 }
 
-@keyframes toy-float {
-  from { transform: translateY(5px) rotate(-1.6deg); }
-  to { transform: translateY(-7px) rotate(1.6deg); }
-}
-
-@keyframes toy-hop {
-  0% { transform: none; }
-  18% { transform: scale(1.1, 0.86); }
-  42% { transform: translateY(-15%) scale(0.95, 1.07); }
-  66% { transform: scale(1.07, 0.92); }
-  84% { transform: translateY(-3%) scale(0.99, 1.02); }
-  100% { transform: none; }
-}
-
 @keyframes device-rise {
-  from { transform: translate3d(0, 34px, 26px) rotateX(-16deg) scale(0.93); }
+  from { transform: translate3d(0, 34px, 26px) rotateX(-8deg) scale(0.96); }
   to { transform: translateZ(26px); }
 }
 

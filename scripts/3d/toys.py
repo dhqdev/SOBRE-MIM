@@ -55,10 +55,10 @@ def burger():
         o.data.transform(q)
         o.location = (p[0], p[1], p[2] + 1.24)
         seeds.append(o)
-    face = [eye((x, -.93, 1.50), .125, yaw=x * .55) for x in (-.33, .33)]
-    face += [smile((0, -1.0, 1.36), .13, .026, bow=.02), cheek((-.60, -.80, 1.36), .13, '#ff8a70', -.62),
+    look = eyes([([eye((x, -.93, 1.50), .125, yaw=x * .55)], (x, -.93, 1.50)) for x in (-.33, .33)], 'head')
+    face = [smile((0, -1.0, 1.36), .13, .026, bow=.02), cheek((-.60, -.80, 1.36), .13, '#ff8a70', -.62),
              cheek((.60, -.80, 1.36), .13, '#ff8a70', .62)]
-    return [bottom, patty, cheese, lettuce, tomato, top, *seeds, *face]
+    return [bottom, patty, cheese, lettuce, tomato, part([top, *seeds, *face], 'head', (0, 0, 1.10)), *look]
 
 
 def _squircle(d, n=2.7):
@@ -70,8 +70,9 @@ def planejai():
     """MeuPlanejai: o mascote branco do app, com uma moeda e o sininho do lembrete."""
     body = shape(lambda d: tuple(c * s for c, s in zip(_squircle(d), (1.0, .68, .78))), mat('#f7f4ff', 0.28, 0.7, 0.25),
                  (0, 0, 1.05))
-    eyes = [ball((x, -.655, .98), (.125, .05, .125), mat(INK, .15, 1, 0)) for x in (-.36, .36)]
+    pair = [ball((x, -.655, .98), (.125, .05, .125), mat(INK, .15, 1, 0)) for x in (-.36, .36)]
     glint = [ball((x - .04, -.70, 1.03), (.036, .018, .036), mat('#ffffff', .3, 0, 0, glow=.9), detail=3) for x in (-.36, .36)]
+    look = eyes([([e, g], (x, -.655, .98)) for e, g, x in zip(pair, glint, (-.36, .36))])
     mouth = smile((0, -.69, .82), .10, .024)
     cheeks = [cheek((x, -.60, .80), .11, '#ffa8d4', x * .35) for x in (-.66, .66)]
     gold = mat('#ffc02e', 0.25, 0.6, 0.1)
@@ -86,7 +87,7 @@ def planejai():
     bell.rotation_euler = (.1, -.38, 0)
     bell.location = (-.98, -.2, 1.72)
     feet = [ball((x, -.08, .2), (.24, .3, .2), purple) for x in (-.38, .38)]
-    return [body, *eyes, *glint, mouth, *cheeks, coin, bell, *feet]
+    return [body, *look, mouth, *cheeks, part([coin], 'coin', (.98, -.55, .42)), part([bell], 'bell', (-1.16, -.2, 2.2)), *feet]
 
 
 def _bubble(w, h, d, material, loc, tail=1):
@@ -103,14 +104,15 @@ def chat():
     main = _bubble(1.02, .78, .5, green, (0, 0, 1.12), -1)
     back = _bubble(.62, .46, .3, mat('#ffffff', 0.35, 0.5, 0.25), (.92, .5, 1.98), 1)
     dots = [ball((.92 + x, .19, 2.0), .075, mat('#2fc272', .4, .3, 0)) for x in (-.24, 0, .24)]
-    face = [eye((x, -.49, 1.20), .12, yaw=x * .25) for x in (-.32, .32)]
-    face += [smile((0, -.52, .98), .15, .028), cheek((-.62, -.44, .98), .12, '#8af0b4', -.3), cheek((.62, -.44, .98), .12, '#8af0b4', .3)]
+    look = eyes([([eye((x, -.49, 1.20), .12, yaw=x * .25)], (x, -.49, 1.20)) for x in (-.32, .32)])
+    dots = [part([o], f'dot_{i}', (.92 + x, .19, 2.0), 'balloon') for i, (o, x) in enumerate(zip(dots, (-.24, 0, .24)))]
+    face = [smile((0, -.52, .98), .15, .028), cheek((-.62, -.44, .98), .12, '#8af0b4', -.3), cheek((.62, -.44, .98), .12, '#8af0b4', .3)]
     dark = mat('#2a2536', 0.35, 0.6, 0.05)
     arch = tube([(-1.04, 0, 1.2), (-.86, 0, 1.78), (0, 0, 2.06), (.86, 0, 1.78), (1.04, 0, 1.2)], .07, dark)
     cups = [ball((x, 0, 1.14), (.17, .27, .30), dark) for x in (-1.07, 1.07)]
     pads = [ball((x * 1.115, 0, 1.14), (.06, .17, .2), mat('#8b5cf6', .4, .4, .1)) for x in (-1.07, 1.07)]
     mic = [tube([(-1.08, -.1, .98), (-.98, -.5, .74), (-.6, -.66, .72)], .035, dark), ball((-.56, -.66, .72), (.12, .09, .09), dark)]
-    return [main, back, *dots, *face, arch, *cups, *pads, *mic]
+    return [main, part([back], 'balloon', (.55, .5, 1.6)), *dots, *look, *face, arch, *cups, *pads, *mic]
 
 
 def gear():
@@ -125,8 +127,8 @@ def gear():
             pts.append((r * math.cos(t), r * math.sin(t)))
     body = extrude(rounded(pts, .12, 4), .52, blue, .10, (0, 0, 1.04))
     disc = puck((0, -.26, 1.04), .64, .12, mat('#dcebff', 0.35, 0.5, 0.2), .05, (PI / 2, 0, 0))
-    face = [eye((x, -.33, 1.12), .10) for x in (-.23, .23)]
-    face += [smile((0, -.34, .92), .12, .026), cheek((-.42, -.32, .92), .09), cheek((.42, -.32, .92), .09)]
+    look = eyes([([eye((x, -.33, 1.12), .10)], (x, -.33, 1.12)) for x in (-.23, .23)])
+    face = [smile((0, -.34, .92), .12, .026), cheek((-.42, -.32, .92), .09), cheek((.42, -.32, .92), .09)]
     orange = mat('#ff8a3d', 0.32, 0.6, 0.12)
     jaw = []
     for i in range(33):
@@ -138,7 +140,7 @@ def gear():
     wrench.rotation_euler = (0, .42, 0)
     wrench.location = (1.05, -.42, .78)
     feet = [ball((x, -.06, .14), (.2, .28, .14), blue) for x in (-.36, .30)]
-    return [body, disc, *face, wrench, *feet]
+    return [part([body], 'wheel', (0, 0, 1.04)), disc, *look, *face, part([wrench], 'wrench', (.84, -.42, .30)), *feet]
 
 
 def robot():
@@ -149,7 +151,7 @@ def robot():
     cyan = mat('#5ff2e6', 0.4, 0, 0, glow=2.2)
     head = box((0, 0, 1.52), (1.50, 1.06, 1.06), pale, .38, seg=10)
     screen = box((0, -.44, 1.52), (1.20, .26, .76), glass, .125, seg=8)
-    eyes = [ball((x, -.575, 1.58), (.10, .03, .15), cyan) for x in (-.27, .27)]
+    look = eyes([([ball((x, -.575, 1.58), (.10, .03, .15), cyan)], (x, -.575, 1.58)) for x in (-.27, .27)], 'head')
     mouth = smile((0, -.58, 1.37), .12, .024, cyan)
     ears = [puck((x, 0, 1.52), .24, .18, shell, .07, (0, PI / 2, 0)) for x in (-.80, .80)]
     ant = [tube([(0, 0, 2.0), (0, 0, 2.28)], .04, shell), ball((0, 0, 2.36), .12, mat('#ff7ab8', .4, .3, 0, glow=.5))]
@@ -160,8 +162,8 @@ def robot():
     bars = []
     for x, z, h, c in ((1.08, .34, .46, '#ff6b6b'), (1.36, .58, .66, '#35d08a'), (1.64, .92, .86, '#35d08a')):
         m = mat(c, .35, .5, .15)
-        bars += [box((x, .1, z), (.19, .19, h), m, .06), tube([(x, .1, z - h * .72), (x, .1, z + h * .72)], .022, m)]
-    return [head, screen, *eyes, mouth, *ears, *ant, body, belly, *arms, *feet, *bars]
+        bars.append(part([box((x, .1, z), (.19, .19, h), m, .06), tube([(x, .1, z - h * .72), (x, .1, z + h * .72)], .022, m)], f'bar_{len(bars)}', (x, .1, z)))
+    return [part([head, screen, mouth, *ears, *ant], 'head', (0, 0, 1.05)), *look, body, belly, part([arms[0]], 'arm', (-.5, 0, .82)), arms[1], *feet, *bars]
 
 
 def clapper():
@@ -182,11 +184,11 @@ def clapper():
         return o
     arms = [bar(1.58, 0), bar(1.80, -.36)]
     pin = puck((-.86, -.2, 1.70), .1, .1, mat('#ffc233', .3, .6, .1), .03, (PI / 2, 0, 0))
-    face = [eye((x, -.22, .98), .13) for x in (-.34, .34)]
-    face += [smile((0, -.23, .72), .18, .03), cheek((-.66, -.21, .72), .12, '#ffb0a0'), cheek((.66, -.21, .72), .12, '#ffb0a0')]
+    look = eyes([([eye((x, -.22, .98), .13)], (x, -.22, .98)) for x in (-.34, .34)])
+    face = [smile((0, -.23, .72), .18, .03), cheek((-.66, -.21, .72), .12, '#ffb0a0'), cheek((.66, -.21, .72), .12, '#ffb0a0')]
     feet = [ball((x, -.05, .11), (.2, .28, .13), dark) for x in (-.45, .45)]
     play = extrude(rounded([(-.27, -.33), (.36, 0), (-.27, .33)], .22, 8), .24, mat('#ffc233', .3, .6, .15), .08, (1.20, -.36, .40), (0, 0, -.2))
-    return [body, *arms, pin, *face, *feet, play]
+    return [body, arms[0], part([arms[1]], 'clap', (-.86, 0, 1.76)), pin, *look, *face, *feet, play]
 
 
 def drop():
@@ -200,12 +202,12 @@ def drop():
     body = shape(f, blue, (0, 0, 1.02), detail=6)
     arms = [ball((-.98, -.08, .92), (.24, .14, .15), blue, (0, .5, 0)), tube([(.84, -.05, 1.0), (1.08, -.12, 1.22), (1.14, -.16, 1.5)], .13, blue)]
     feet = [ball((x, -.12, .13), (.24, .3, .14), blue) for x in (-.32, .32)]
-    e = eye((-.32, -.765, 1.08), .15, 1.3, yaw=-.3)
+    e = part([eye((-.32, -.765, 1.08), .15, 1.3, yaw=-.3)], 'eye_l', (-.32, -.765, 1.08))
     wink = smile((.33, -.80, 1.10), .14, .032, curve=-.5, bow=.03)
     mouth = smile((.02, -.86, .82), .15, .03, bow=.02)
     pink = [cheek((-.60, -.60, .80), .13, '#ff9ed0', -.75), cheek((.60, -.60, .80), .13, '#ff9ed0', .75)]
     shine = ball((-.40, -.50, 1.62), (.07, .04, .19), mat('#ffffff', .3, 0, 0, glow=.7), (0.35, .42, 0))
-    return [body, *arms, *feet, e, wink, mouth, *pink, shine]
+    return [body, arms[0], part([arms[1]], 'arm', (.86, -.05, 1.0)), *feet, e, wink, mouth, *pink, shine]
 
 
 def puppy():
@@ -228,11 +230,13 @@ def puppy():
     blaze = ball((0, -.58, 1.80), (.1, .14, .27), cream, (.42, 0, 0))
     nose = ball((0, -.90, 1.47), (.13, .09, .09), mat(INK, .15, 1, 0))
     tongue = ball((0, -.82, 1.16), (.10, .07, .16), mat('#ff7a90', .35, .5, .3), (.3, 0, 0))
-    eyes = [eye((x, -.645, 1.64), .115, yaw=x * .8) for x in (-.29, .29)]
+    look = eyes([([eye((x, -.645, 1.64), .115, yaw=x * .8)], (x, -.645, 1.64)) for x in (-.29, .29)], 'head')
     ears = [ball((s * .66, -.10, 1.50), (.15, .27, .46), brown, (0, s * -.22, 0)) for s in (-1, 1)]
     collar = ring((0, -.06, 1.10), .43, .07, mat('#7c4dff', .35, .5, .1), (.12, 0, 0))
     tag = puck((0, -.54, .98), .12, .05, mat('#ffc233', .25, .6, .1), .02, (PI / 2, 0, 0))
-    return [body, *paws, chest, tail, head, snout, blaze, nose, tongue, *eyes, *ears, collar, tag]
+    ears = [part([o], 'ear_' + side, (s * .60, -.10, 1.86), 'head') for o, side, s in zip(ears, 'lr', (-1, 1))]
+    return [body, *paws, chest, part([tail], 'tail', (0, .66, .4)), part([head, snout, blaze, nose, tongue], 'head', (0, 0, 1.12)), *look, *ears,
+            collar, tag]
 
 
 def diary():
@@ -244,8 +248,8 @@ def diary():
             box((-.71, 0, 1.02), (.14, .54, 1.9), cover, .06), box((.03, 0, 1.02), (1.36, .34, 1.76), paper, .04)]
     band = box((.50, 0, 1.02), (.12, .58, 1.93), dark, .03)
     mark = box((.14, -.02, .06), (.16, .05, .42), mat('#ff5a7a', .4, .4, .1), .02)
-    face = [eye((x - .14, -.28, 1.18), .115) for x in (-.26, .26)]
-    face += [smile((-.14, -.285, .94), .14, .028), cheek((-.60, -.27, .94), .1, '#ff9b7a'), cheek((.28, -.27, .94), .1, '#ff9b7a')]
+    look = eyes([([eye((x - .14, -.28, 1.18), .115)], (x - .14, -.28, 1.18)) for x in (-.26, .26)])
+    face = [smile((-.14, -.285, .94), .14, .028), cheek((-.60, -.27, .94), .1, '#ff9b7a'), cheek((.28, -.27, .94), .1, '#ff9b7a')]
     star = []
     for i in range(10):
         a = PI / 2 + i * PI / 5
@@ -258,7 +262,7 @@ def diary():
                    puck((0, 0, -.64), .12, .16, mat('#ff8fb0', .5, .2, .2), .06)])
     pencil.rotation_euler = (-.1, .30, 0)
     pencil.location = (1.12, -.2, .72)
-    return [*book, band, mark, *face, st, pencil]
+    return [*book, band, mark, *look, *face, st, part([pencil], 'pencil', (.94, -.2, .12))]
 
 
 def house():
@@ -282,7 +286,7 @@ def house():
     tree = [tube([(-1.0, -.30, .2), (-1.0, -.30, .72)], .07, wood),
             melt([ball((-1.0, -.30, 1.02), .34, grass), ball((-.84, -.22, 1.28), .25, grass), ball((-1.12, -.26, 1.30), .24, grass)], .04, 6)]
     bush = [ball((.88, -.66, .32), (.24, .2, .2), grass), ball((1.08, -.50, .28), (.17, .16, .15), grass)]
-    return [base, low, upper, r1, r2, *win, *bars, *door, *path, *tree, *bush]
+    return [base, low, upper, r1, r2, *win, *bars, *door, *path, part(tree, 'tree', (-1.0, -.30, .2)), *bush]
 
 
 def bubu():
@@ -297,10 +301,11 @@ def bubu():
     body = shape(f, skin, (0, 0, .80), detail=6)
     white = mat('#ffffff', 0.15, 0.9, 0.05)
     ink = mat(INK, 0.1, 1.0, 0)
-    eyes = []
+    look = []
     for s in (-1, 1):
-        eyes += [ball((s * .25, -.58, 1.14), (.21, .13, .24), white), ball((s * .21, -.695, 1.12), (.105, .035, .125), ink),
-                 ball((s * .21 - .04, -.725, 1.17), (.034, .016, .04), mat('#ffffff', .3, 0, 0, glow=.9), detail=3)]
+        look += [([ball((s * .25, -.58, 1.14), (.21, .13, .24), white), ball((s * .21, -.695, 1.12), (.105, .035, .125), ink),
+                 ball((s * .21 - .04, -.725, 1.17), (.034, .016, .04), mat('#ffffff', .3, 0, 0, glow=.9), detail=3)], (s * .25, -.58, 1.14))]
+    look = eyes(look)
     mouth = smile((0, -.755, .80), .15, .03, curve=.6, bow=.02)
     pink = [cheek((s * .50, -.60, .82), .12, '#ff8f8f', s * .7) for s in (-1, 1)]
     leaf = mat('#64c04a', 0.4, 0.35, 0.3)
@@ -311,7 +316,8 @@ def bubu():
     bow.rotation_euler = (0, .5, .3)
     bow.location = (.42, -.36, 1.56)
     arms = [ball((s * .84, -.18, .66), (.13, .15, .24), skin, (0, s * -.55, 0)) for s in (-1, 1)]
-    return [body, *eyes, mouth, *pink, *sprout, bow, *arms]
+    arms = [part([o], 'arm_' + side, (s * .78, -.14, .82)) for o, side, s in zip(arms, 'lr', (-1, 1))]
+    return [body, *look, mouth, *pink, part(sprout, 'sprout', (0, 0, 1.82)), bow, *arms]
 
 
 def gamepad():
@@ -322,10 +328,18 @@ def gamepad():
     pad = [box((0, -.17, .50), (.44, .10, .15), grey, .045), box((0, -.17, .50), (.15, .10, .44), grey, .045)]
     btn = [puck((0, -.17, -.52), .17, .11, blue, .045, (PI / 2, 0, 0))]
     lights = [ball((-.21 + i * .14, -.16, -.80), .032, mat('#5cc8ff' if i == 0 else '#c4c9d8', .3, .3, 0, glow=1.2 if i == 0 else 0), detail=3) for i in range(4)]
-    face = [eye((x, -.16, .08), .085) for x in (-.20, .20)] + [smile((0, -.165, -.12), .11, .024), cheek((-.33, -.15, -.10), .075), cheek((.33, -.15, -.10), .075)]
+    face = [smile((0, -.165, -.12), .11, .024), cheek((-.33, -.15, -.10), .075), cheek((.33, -.15, -.10), .075)]
+    pose = Matrix.Translation((-.30, .05, 1.06)) @ Euler((.05, .16, .12)).to_matrix().to_4x4()
     p = join([*phone, *pad, *btn, *lights, *face])
-    p.rotation_euler = (.05, .16, .12)
-    p.location = (-.30, .05, 1.06)
+    p.data.transform(pose)
+    look = []
+    for x in (-.20, .20):
+        e = eye((x, -.16, .08), .085)
+        apply([e])
+        e.data.transform(pose)
+        look.append(([e], pose @ Vector((x, -.16, .08))))
+    p = part([p], 'phone', (-.30, .05, .4))
+    look = eyes(look, 'phone')
     rind = mat('#3fa34d', .4, .4, .15)
     flesh = mat('#ff4d5e', .35, .5, .25)
 
@@ -336,7 +350,7 @@ def gamepad():
     m = join([wedge(.78, .34, rind), wedge(.70, .38, mat('#e9ffd9', .4, .4, .2)), wedge(.63, .42, flesh), box((0, 0, .0), (1.30, .40, .05), flesh, .02), *seeds])
     m.rotation_euler = (0, -.30, -.18)
     m.location = (.84, -.42, .84)
-    return [p, m]
+    return [p, *look, part([m], 'melon', (.84, -.42, .5))]
 
 
 def bird():
@@ -350,7 +364,7 @@ def bird():
     for s in (-1, 1):
         wings.append(melt([ball((s * 1.04, .06, 1.16), (.40, .13, .19), teal, (0, s * -.55, 0)), ball((s * 1.12, .06, .98), (.30, .12, .15), teal, (0, s * -.15, 0))], .035, 6))
     beak = melt([ball((0, -.88, .98), (.19, .20, .10), orange), ball((0, -.84, .89), (.14, .15, .07), orange)], .022, 5)
-    eyes = [eye((x, -.745, 1.18), .125, yaw=x * .7) for x in (-.33, .33)]
+    look = eyes([([eye((x, -.745, 1.18), .125, yaw=x * .7)], (x, -.745, 1.18)) for x in (-.33, .33)])
     pink = [cheek((x, -.735, .94), .105, '#ff9d8a', x * .8) for x in (-.52, .52)]
     strap = ring((0, .02, 1.50), .725, .055, mat('#5b3a2a', .5, .3, .05), (.16, 0, 0), (1.0, .93, 1))
     gog = []
@@ -361,7 +375,8 @@ def bird():
     feet = [ball((x, -.20, .12), (.17, .24, .09), orange) for x in (-.28, .28)]
     legs = [tube([(x, -.08, .14), (x, -.05, .32)], .05, orange) for x in (-.28, .28)]
     tail = [ball((x, .86, 1.0 + abs(x)), (.12, .30, .08), teal, (.5, 0, -x * 2)) for x in (-.16, 0, .16)]
-    return [body, belly, *wings, beak, *eyes, *pink, strap, *gog, *tuft, *feet, *legs, *tail]
+    wings = [part([o], 'wing_' + side, (s * .80, .06, 1.06)) for o, side, s in zip(wings, 'lr', (-1, 1))]
+    return [body, belly, *wings, beak, *look, *pink, strap, *gog, *tuft, *feet, *legs, *tail]
 
 
 def chapel():
@@ -388,6 +403,7 @@ def chapel():
     parts = [arch(.17, .36, .10, wood, (0, -.71, .18)), arch(.10, .14, .08, warm, (0, -.71, 1.32)),
              arch(.09, .22, .08, warm, (-.50, -.42, .56)), arch(.09, .22, .08, warm, (.50, -.42, .56))]
     trees = [melt([ball((x, -.42, .56), (.22, .22, .30), grass), ball((x, -.42, .84), (.15, .15, .22), grass)], .035, 5) for x in (-1.0, 1.0)]
+    trees = [part([o], 'tree_' + side, (x, -.42, .2)) for o, side, x in zip(trees, 'lr', (-1.0, 1.0))]
     return [base, nave, *slabs, tower, hat, *cross, *parts, *trees]
 
 
@@ -399,14 +415,22 @@ def gavel():
     head = [puck((0, 0, 0), .52, 1.36, wood, .10, (0, PI / 2, 0))]
     head += [puck((x, 0, 0), .59, .16, dark, .06, (0, PI / 2, 0)) for x in (-.62, .62)]
     head += [ring((x, 0, 0), .53, .045, gold, (0, PI / 2, 0)) for x in (-.40, .40)]
-    face = [eye((x, -.505, .07), .095) for x in (-.18, .18)] + [smile((0, -.525, -.13), .11, .025), ]
+    face = [smile((0, -.525, -.13), .11, .025)]
     handle = [puck((0, 0, -.98), .13, 1.2, dark, .05), ball((0, 0, -1.58), (.19, .19, .17), wood), ring((0, 0, -.50), .15, .04, gold)]
+    pose = Matrix.Translation((.12, .05, 1.62)) @ Euler((.0, .52, .16)).to_matrix().to_4x4()
     g = join([*head, *face, *handle])
-    g.rotation_euler = (.0, .52, .16)
-    g.location = (.12, .05, 1.62)
+    g.data.transform(pose)
+    look = []
+    for x in (-.18, .18):
+        e = eye((x, -.505, .07), .095)
+        apply([e])
+        e.data.transform(pose)
+        look.append(([e], pose @ Vector((x, -.505, .07))))
+    g = part([g], 'gavel', pose @ Vector((0, 0, -1.5)))
+    look = eyes(look, 'gavel')
     block = [puck((-.50, -.10, .13), .66, .26, dark, .08), puck((-.50, -.10, .28), .54, .10, wood, .04)]
     zap = extrude([(.06, .34), (-.20, -.04), (-.02, -.04), (-.08, -.34), (.20, .08), (.02, .08), (.14, .34)], .14, gold, .04, (1.12, -.35, .55), (0, .1, -.2))
-    return [g, *block, zap]
+    return [g, *look, *block, zap]
 
 
 ALL = {

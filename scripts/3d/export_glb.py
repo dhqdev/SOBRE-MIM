@@ -1,31 +1,55 @@
-"""python export_glb.py <saida.glb>: a cena da abertura do site, com cada personagem numa peça só.
+"""python export_glb.py <pasta>: grava david.glb (ele e a mesa) e bonecos.glb (os 15 personagens).
 
-Depois: npx @gltf-transform/cli optimize saida.glb public/media/3d/cena.glb --compress meshopt \\
-  --flatten false --join false --instance false --simplify false --palette false
+As partes que se mexem saem como peças próprias, presas ao corpo: "netpet__tail", "netpet__head"...
+
+Depois, para cada um: npx @gltf-transform/cli optimize david.glb public/media/3d/david.glb \\
+  --compress meshopt --flatten false --join false --instance false --simplify false --palette false
 """
 import sys
 
 import david
 import kit
 import toys
-from kit import Matrix, Vector, bpy
+from kit import Vector, bpy
 
-# Quem aparece na abertura e o limite de faces de cada um.
-CAST = {'comandou': 9000, 'meuplanejai': 7000, 'tekvosoft-chat': 7000, 'manutencao-ativos': 6000, 'meta-bot': 8000,
-        'winmac': 6000, 'netpet': 8000, 'bubu': 7000, 'flappy-bird-ia': 8000, 'casa-43': 7000}
-SCENE = {'desk': 3000, 'laptop': 2500, 'mug': 1800, 'plant': 2500, 'david_body': 6000, 'david_arm': 2500, 'david_hand': 1800,
-         'david_head': 26000, 'david_eye': 900}
+SCENE = {'desk': 3000, 'laptop': 2500, 'mug': 1800, 'plant': 2500, 'david_body': 9000, 'david_arm': 1600, 'david_fore': 2000, 'david_hand': 1800,
+         'david_head': 27000, 'david_eye': 1500, 'david_lid': 1000, 'david_under': 800, 'david_brow': 500}
+TOY = 7500
 
 
-def lighten(o, limit):
-    n = len(o.data.polygons)
-    tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
-    if tris > limit:
-        m = o.modifiers.new('d', 'DECIMATE')
-        m.ratio = limit / tris
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.modifier_apply(modifier=m.name)
-    print(o.name, n, '->', len(o.data.polygons))
+def tris(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def lighten(o, ratio):
+    if ratio >= 1:
+        return
+    m = o.modifiers.new('d', 'DECIMATE')
+    m.ratio = ratio
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def socket(o, name, at=(0, 0, 0), inside=None):
+    """Prende a peça em um ponto de giro com nome. A compressão muda o centro das peças, mas não o dos pontos."""
+    if o:
+        o.name = name + '_peca'
+    e = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(e)
+    e.name = name
+    e.parent = inside
+    e.location = at
+    if o:
+        o.parent = e
+        o.location = (0, 0, 0)
+    return e
+
+
+def save(name):
+    total = sum(tris(o) for o in bpy.data.objects if o.type == 'MESH')
+    print(name, total, 'triangulos')
+    bpy.ops.export_scene.gltf(filepath=f'{sys.argv[1]}/{name}.glb', export_format='GLB', export_yup=True, export_apply=True,
+                              export_texcoords=False, export_animations=False, export_cameras=False, export_lights=False)
 
 
 kit.reset()
@@ -34,13 +58,28 @@ for o in david.scene():
     for m in list(o.modifiers):
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.modifier_apply(modifier=m.name)
-    lighten(o, next(v for k, v in SCENE.items() if o.name.startswith(k)))
+    lighten(o, next(v for k, v in SCENE.items() if o.name.startswith(k)) / tris(o))
+    turn, at, name = o.rotation_euler.copy(), o.location.copy(), o.name
+    socket(o, name, at).rotation_euler = turn
+    o.rotation_euler = (0, 0, 0)
+save('david')
 
-for name, limit in CAST.items():
-    o = kit.join(toys.ALL[name](), name)
-    c = Vector((0, 0, 1.05))
-    o.data.transform(Matrix.Translation(-c))
-    lighten(o, limit)
-
-bpy.ops.export_scene.gltf(filepath=sys.argv[1], export_format='GLB', export_yup=True, export_apply=True,
-                          export_texcoords=False, export_animations=False, export_cameras=False, export_lights=False)
+kit.reset()
+middle = Vector((0, 0, 1.05))
+for slug, build in toys.ALL.items():
+    pieces = build()
+    parts = {o['part']: o for o in pieces if 'part' in o}
+    fixed = [o for o in pieces if 'part' not in o]
+    body = kit.pivot(kit.join(fixed), middle) if fixed else None
+    ratio = TOY / sum(tris(o) for o in (*parts.values(), body) if o)
+    if body:
+        lighten(body, ratio)
+    root = socket(body, slug)
+    place = {name: o.location.copy() for name, o in parts.items()}
+    joints = {}
+    # primeiro as partes presas ao corpo, depois as presas em outra parte
+    for name, o in sorted(parts.items(), key=lambda item: bool(item[1]['inside'])):
+        lighten(o, max(ratio, .3) if name.startswith('eye') else ratio)
+        inside = o['inside']
+        joints[name] = socket(o, f'{slug}__{name}', place[name] - (place[inside] if inside else middle), joints[inside] if inside else root)
+save('bonecos')

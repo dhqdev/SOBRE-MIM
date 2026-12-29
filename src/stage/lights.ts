@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * Estúdio de luz: painéis macios em volta da cena viram o reflexo dos materiais,
  * com as mesmas posições usadas nas imagens dos projetos (scripts/3d/kit.py).
  */
-export const studioEnvironment = (renderer: THREE.WebGLRenderer) => {
+const studioEnvironment = (renderer: THREE.WebGLRenderer) => {
   const room = new THREE.Scene();
   room.background = new THREE.Color('#9d97b8');
 
@@ -33,6 +33,21 @@ export const studioEnvironment = (renderer: THREE.WebGLRenderer) => {
     }
   });
   return target;
+};
+
+/** A cena vazia, já iluminada. A abertura e os cartões usam a mesma luz. */
+export const studio = (renderer: THREE.WebGLRenderer) => {
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  const environment = studioEnvironment(renderer);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.86;
+  const key = new THREE.DirectionalLight('#fff0dc', 1.75);
+  key.position.set(-4.5, 7.5, 6.5);
+  const rim = new THREE.DirectionalLight('#c4b0ff', 1.6);
+  rim.position.set(5, 4, -5);
+  scene.add(key, rim, new THREE.HemisphereLight('#ffffff', '#c9b8ff', 0.5));
+  return { scene, key, environment };
 };
 
 /** Mancha de sombra debaixo da mesa. */

@@ -30,7 +30,7 @@ const LeadProject = ({ project }: { project: Project }) => {
       className="scene group"
       style={{ '--hue': project.hue } as React.CSSProperties}
     >
-      <div data-tilt="4" className="tilt">
+      <div data-tilt="2.5" className="tilt">
         <div className="tile" />
         <div className="tilt relative grid px-6 pt-7 desk:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] desk:items-center desk:gap-4 desk:py-8 desk:pl-11 desk:pr-6">
           <div className="desk:self-start desk:pt-7">

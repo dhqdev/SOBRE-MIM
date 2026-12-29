@@ -1,12 +1,11 @@
 import Reveal from '@/components/Reveal';
 import { COVER_SIZE, TOY_SIZE, coverOf, projectAnchor, toyOf, type Project } from '@/lib/projects';
 
-/** O boneco do projeto: flutua, e pula quando o cartão é apontado. */
+/** O boneco do projeto. A imagem aparece primeiro; o canvas entra por cima quando o 3D chega (useCrew). */
 export const Toy = ({ slug, className = '' }: { slug: string; className?: string }) => (
   <span className={`toy ${className}`} aria-hidden="true">
-    <span className="toy-float">
-      <img src={toyOf(slug)} alt="" width={TOY_SIZE} height={TOY_SIZE} loading="lazy" decoding="async" />
-    </span>
+    <canvas data-toy={slug} />
+    <img src={toyOf(slug)} alt="" width={TOY_SIZE} height={TOY_SIZE} loading="lazy" decoding="async" />
   </span>
 );
 
@@ -25,7 +24,7 @@ const ProjectCard = ({ project, large, className = '' }: ProjectCardProps) => (
     className={`scene group ${className}`}
     style={{ '--hue': project.hue } as React.CSSProperties}
   >
-    <div data-tilt={large ? 7 : 9} className="tilt h-full">
+    <div data-tilt={large ? 4 : 5} className="tilt h-full">
       <div className="tile" />
       <div className={`tilt relative flex h-full flex-col ${large ? 'px-6 pt-7 desk:px-9 desk:pt-9' : 'px-6 pt-6'}`}>
         <h3
