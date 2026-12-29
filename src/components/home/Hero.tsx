@@ -2,10 +2,11 @@ import david from '@/assets/david.webp';
 import { WHATSAPP_URL } from '@/lib/contact';
 import { CV_FILENAME, CV_URL } from '@/lib/site';
 import Stage from './Stage';
+import WorldWindow from './WorldWindow';
 
 const HEADLINE = 'Crio sistemas de gestão e agentes de IA.';
 
-/** Abertura: quem é, o que faz e a cena 3D. No computador a cena ocupa a faixa inteira, atrás do texto. */
+/** Abertura: quem é, o que faz, a entrada do mundo 3D e a cena com os bonecos. No computador a cena ocupa a faixa inteira, atrás do texto. */
 const Hero = () => (
   <section id="inicio" className="hero">
     <Stage />
@@ -19,7 +20,7 @@ const Hero = () => (
         </p>
       </div>
 
-      <h1 className="mt-5 max-w-[11.5em] text-balance text-[clamp(40px,5.1vw,74px)] font-semibold leading-[1.02] tracking-[-0.045em] desk:mt-7 desk:max-w-[8.2em]">
+      <h1 className="mt-5 max-w-[11.5em] text-balance text-[clamp(40px,min(5.1vw,9.5svh),74px)] font-semibold leading-[1.02] tracking-[-0.045em] desk:mt-7 desk:max-w-[8.2em]">
         {HEADLINE.split(' ').map((word, index) => (
           <span key={index}>
             {index > 0 && ' '}
@@ -33,7 +34,9 @@ const Hero = () => (
         ))}
       </h1>
 
-      <div className="appear mt-6 flex flex-wrap items-center gap-x-7 gap-y-3 desk:mt-9">
+      <WorldWindow />
+
+      <div className="appear mt-5 flex flex-wrap items-center gap-x-7 gap-y-3 desk:mt-6">
         <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="btn">
           Falar no WhatsApp
         </a>

@@ -26,9 +26,6 @@
     --tile-s: 42%;
     --tile-l: 15%;
     --tile-glow: 34%;
-
-    /* Cor do céu do rodapé enquanto a imagem do sítio não chega. */
-    --horizon: 227 61.3% 12.2%;
   }
 
   @media (prefers-color-scheme: light) {
@@ -46,8 +43,6 @@
       --tile-s: 92%;
       --tile-l: 91%;
       --tile-glow: 99%;
-
-      --horizon: 213 71.9% 65.1%;
     }
   }
 
@@ -103,11 +98,13 @@
 
   /* --- abertura --- */
   .hero {
-    @apply relative overflow-hidden pt-7;
+    @apply relative pt-7;
+    /* `clip`, e não `hidden`: assim nada consegue rolar a abertura por dentro. */
+    overflow: clip;
   }
 
   .hero-text {
-    @apply relative;
+    @apply relative isolate;
   }
 
   .stage {
@@ -211,6 +208,125 @@
       right: calc(50% - 600px);
       bottom: 22px;
     }
+  }
+
+  /* --- entrada do mundo 3D ---
+     Uma janela de moldura roxa com o sítio vivo lá dentro. A janela inclina com o
+     mouse (useTilt) e a paisagem anda para o lado oposto, como atrás de um vidro. */
+  .portal-scene {
+    /* Atrás do título e dos botões, para o brilho não passar por cima deles. */
+    @apply -z-10 mt-6 max-w-[460px] desk:mt-8 desk:max-w-[min(460px,42vw)];
+    perspective: 900px;
+  }
+
+  .portal {
+    @apply block rounded-[38px];
+    height: clamp(110px, 18svh, 140px);
+  }
+
+  .portal > span {
+    @apply absolute;
+  }
+
+  .portal-glow {
+    inset: -34px -30px -42px;
+    background: radial-gradient(closest-side, hsl(var(--accent) / 0.62), hsl(var(--accent) / 0.2) 62%, transparent);
+    animation: portal-breathe 5.5s ease-in-out infinite;
+  }
+
+  /* A moldura é de plástico brilhante, como os bonecos, e um reflexo dá a volta nela. */
+  .portal-rim {
+    @apply inset-0 overflow-hidden rounded-[38px];
+    background: linear-gradient(180deg, #d3c4ff, #8b5cf6 48%, #5a2fdc);
+    box-shadow: 0 18px 32px -16px #4c1fb8b3;
+  }
+
+  .portal-rim::before {
+    content: '';
+    @apply absolute left-1/2 top-1/2 aspect-square w-[112%];
+    margin: -56% 0 0 -56%;
+    background: conic-gradient(transparent 62%, #ffffffe6 80%, transparent 90%);
+    animation: portal-shine 7s linear infinite;
+  }
+
+  .portal-view {
+    @apply inset-[5px] overflow-hidden rounded-[33px] bg-[#10183c];
+  }
+
+  .portal-view::after {
+    content: '';
+    @apply absolute inset-0 rounded-[33px];
+    box-shadow:
+      inset 0 3px 9px #1a0b4a80,
+      inset 0 0 0 1px #ffffff40;
+  }
+
+  /* A paisagem é 16:9 e fica centrada; o filme cobre só a faixa que a janela mostra. */
+  .portal-land {
+    @apply absolute left-0 top-1/2 block w-full;
+    aspect-ratio: 16 / 9;
+    margin-top: -28.125%;
+    scale: 1.05;
+    translate: calc(tan(var(--ry, 0deg)) * -110px) calc(tan(var(--rx, 0deg)) * 60px);
+    transition: scale 1.1s theme('transitionTimingFunction.suave');
+  }
+
+  .portal-land video {
+    @apply absolute left-0 top-1/2 w-full opacity-0;
+    aspect-ratio: 5 / 2;
+    margin-top: -20%;
+    transition: opacity 0.6s ease-out;
+  }
+
+  .portal-land video[data-on] {
+    opacity: 1;
+  }
+
+  .portal-chip {
+    @apply bottom-4 left-4 inline-flex min-h-[44px] items-center gap-2.5 whitespace-nowrap rounded-full bg-white pl-[18px] pr-[5px] text-base font-semibold tracking-[-0.01em] text-[#141218] desk:text-[17px];
+    box-shadow: 0 8px 18px -6px #0c062899;
+    transition: transform 0.5s theme('transitionTimingFunction.suave');
+  }
+
+  .portal-arrow {
+    @apply grid h-[34px] w-[34px] place-items-center rounded-full bg-[#6d3fe8] text-white;
+  }
+
+  .portal-arrow svg {
+    transition: translate 0.45s theme('transitionTimingFunction.suave');
+  }
+
+  .portal:focus-visible {
+    border-radius: 38px;
+  }
+
+  .portal:is(:hover, :focus-visible) .portal-land {
+    scale: 1.14;
+  }
+
+  @media (hover: hover) {
+    .portal:hover .portal-chip {
+      transform: translateZ(24px);
+    }
+  }
+
+  .portal:is(:hover, :focus-visible) .portal-arrow svg {
+    translate: 3px 0;
+  }
+
+  /* A janela aberta sobre a tela toda, na troca de página (src/lib/dive.ts). */
+  .dive {
+    @apply fixed inset-0 z-[90] overflow-hidden bg-[#0f0a1e];
+  }
+
+  .dive img {
+    @apply absolute max-w-none;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  .dive span {
+    @apply absolute inset-0 bg-[#0f0a1e]/60;
   }
 
   /* --- cartões de projeto ---
@@ -519,6 +635,15 @@
 
 @keyframes ink {
   to { fill-opacity: 1; }
+}
+
+@keyframes portal-breathe {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+@keyframes portal-shine {
+  to { transform: rotate(1turn); }
 }
 
 /* Mundo 3D (/sitio) */

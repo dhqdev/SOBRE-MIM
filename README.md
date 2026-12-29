@@ -57,13 +57,14 @@ recebe o título e a descrição certos. Um endereço que não existe mostra
 ```
 api/                 # funções da Vercel: GitHub, mural e ranking do jogo
 scripts/prerender.mjs
+scripts/filma-sitio.mjs   # o filme do sítio na janela da abertura
 scripts/3d/          # modelos em 3D (Blender) e as telas dos projetos
 src/
 ├── components/
-│   ├── home/        # Hero, Stage, Projects, Trajectory
+│   ├── home/        # Hero, WorldWindow (entrada do sítio 3D), Stage, Projects, Trajectory
 │   ├── lab/         # Terminal, VisitorWall, GitHubPanel, RepoGraph
 │   ├── Header       # menu do topo
-│   ├── Contact      # contato e entrada do sítio 3D
+│   ├── Contact      # contato, no fim das páginas
 │   ├── CommandPalette   # Ctrl K ou "/"
 │   └── ExperiencesPanel # painel dos eventos
 ├── hooks/
@@ -91,6 +92,16 @@ src/
 | Imagem que aparece ao compartilhar       | `public/media/og-card.jpg`            |
 
 As cores seguem o tema claro ou escuro do aparelho. O sítio 3D é sempre escuro.
+
+## A janela do sítio 3D
+
+O botão "Entrar no meu mundo", na abertura, mostra um filme curto do próprio sítio
+(`public/media/sitio/`). Quando o sítio mudar de cara, filme de novo com o site
+aberto em `npm run dev` (precisa do ffmpeg e do Playwright):
+
+```bash
+node scripts/filma-sitio.mjs http://localhost:8080
+```
 
 ## Imagens em 3D
 

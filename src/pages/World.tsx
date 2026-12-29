@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Clock, Moon, Music, Shirt, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import FlappyGame from '@/components/FlappyGame';
 import OutfitShop from '@/components/OutfitShop';
+import WorldVeil from '@/components/WorldVeil';
 import { burstConfetti } from '@/lib/confetti';
 import { usePage } from '@/hooks/usePage';
 import { PAGES } from '@/lib/seo';
@@ -611,13 +612,7 @@ const World = () => {
         aria-label="Sítio do David em 3D"
       />
 
-      {!world && (
-        <div className="absolute inset-0 grid place-items-center bg-[#0f0a1e]">
-          <p className="animate-pulse text-sm font-medium tracking-wide text-violet-200">
-            Abrindo a porteira do sítio…
-          </p>
-        </div>
-      )}
+      <WorldVeil gone={!!world} />
 
       {/* tela inicial */}
       {world && !started && (

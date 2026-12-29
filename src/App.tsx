@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import SiteLayout from './components/SiteLayout';
+import WorldVeil from './components/WorldVeil';
 import { PAGES } from './lib/seo';
 import Index from './pages/Index';
 import NotFound from './pages/NotFound';
@@ -10,7 +11,13 @@ const Lab = lazy(() => import('./pages/Lab'));
 const World = lazy(() => import('./pages/World'));
 
 const world = (
-  <Suspense fallback={<div className="fixed inset-0 bg-[#0f0a1e]" />}>
+  <Suspense
+    fallback={
+      <div className="fixed inset-0">
+        <WorldVeil />
+      </div>
+    }
+  >
     <World />
   </Suspense>
 );

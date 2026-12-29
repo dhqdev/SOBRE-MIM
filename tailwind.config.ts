@@ -25,7 +25,6 @@ export default {
         border: token('border'),
         accent: token('accent'),
         online: token('online'),
-        horizon: token('horizon'),
       },
       fontFamily: {
         sans: ['"Geist Variable"', 'system-ui', 'sans-serif'],
