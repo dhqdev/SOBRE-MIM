@@ -169,11 +169,39 @@ export const makeMilestoneTexture = (date: string, title: string, place: string,
   return canvasTexture(canvas);
 };
 
+/** Largura das telas dos projetos dentro do sítio: elas nunca aparecem maiores que isso. */
+const SCREEN = 1024;
+
+const smallImage = async (src: string) => {
+  const image = new Image();
+  image.src = src;
+  try {
+    await image.decode();
+    const scale = Math.min(1, SCREEN / image.naturalWidth);
+    return await createImageBitmap(image, {
+      resizeWidth: Math.round(image.naturalWidth * scale),
+      resizeHeight: Math.round(image.naturalHeight * scale),
+      resizeQuality: 'high',
+      imageOrientation: 'flipY',
+    });
+  } catch {
+    // navegador antigo: usa a imagem inteira mesmo
+    return image.naturalWidth ? image : null;
+  }
+};
+
 /** Imagem de projeto bem nítida (com anisotropia e mipmaps). */
 export const imageTexture = (src: string) => {
-  const texture = new THREE.TextureLoader().load(src);
+  const texture = new THREE.Texture();
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = textureQuality.anisotropy;
+  // decodifica e reduz fora do desenho, senão a tela engasga quando a imagem aparece
+  void smallImage(src).then((image) => {
+    if (!image) return;
+    texture.image = image;
+    texture.flipY = image instanceof HTMLImageElement;
+    texture.needsUpdate = true;
+  });
   return texture;
 };
 
@@ -202,6 +230,18 @@ export const glowTexture = (inner: string, outer = 'rgba(255,255,255,0)') => {
   gradient.addColorStop(1, outer);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 256, 256);
+  return canvasTexture(canvas);
+};
+
+/** Bolinha branca de borda macia (fumaça, poeira, respingo). */
+export const softDotTexture = () => {
+  const { canvas, ctx } = makeCanvas(64, 64);
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
   return canvasTexture(canvas);
 };
 

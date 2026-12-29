@@ -126,20 +126,9 @@ export const bench = (kit: Kit, x: number, z: number, faceX: number, faceZ: numb
 /** Árvore grande com balanço de pneu que fica balançando com o vento. */
 export const tireSwing = (kit: Kit, x: number, z: number) => {
   const g = group(kit, x, z);
-  const trunk = mesh(g, CYL, lambert('#7a4f2c'), [0, 1.8, 0]);
-  trunk.scale.set(0.42, 3.6, 0.42);
-  const branch = box(g, [2.4, 0.26, 0.26], [1.1, 3.4, 0], lambert('#7a4f2c'));
+  kit.forest.add('frondosa', x, terrainHeight(x, z), z, 1.45);
+  const branch = box(g, [2.4, 0.22, 0.22], [1.1, 3.4, 0], lambert('#6b4a30'));
   branch.rotation.z = 0.12;
-  const blob = shared(new THREE.IcosahedronGeometry(1, 0));
-  [
-    [0, 4.6, 0, 2.2],
-    [1.6, 4.1, 0.4, 1.5],
-    [-1.3, 4.2, -0.4, 1.5],
-    [0.3, 5.4, -0.3, 1.3],
-  ].forEach(([bx, by, bz, r], i) => {
-    const b = mesh(g, blob, lambert(['#4fa04a', '#5cb455', '#3f8f40'][i % 3]), [bx, by, bz]);
-    b.scale.setScalar(r);
-  });
   kit.obstacles.push({ x, z, r: 0.5 });
   // o balanço mexe: fica fora da malha estática
   const swing = live(new THREE.Group());

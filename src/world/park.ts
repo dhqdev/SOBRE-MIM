@@ -15,6 +15,7 @@ import {
   nightGlow,
   nightLight,
   shared,
+  softBox,
   wallRect,
   type Kit,
 } from './props';
@@ -255,30 +256,30 @@ const carousel = (kit: Kit, station: Station) => {
     spin.add(horse);
     const coat = lambert(coats[i]);
     const mane = lambert(manes[i]);
-    box(horse, [0.5, 0.55, 1.25], [0, 0.55, 0], coat);
-    const neck = box(horse, [0.36, 0.75, 0.36], [0, 1.0, 0.5], coat);
+    softBox(horse, [0.5, 0.55, 1.25], [0, 0.55, 0], coat);
+    const neck = softBox(horse, [0.36, 0.75, 0.36], [0, 1.0, 0.5], coat);
     neck.rotation.x = 0.45;
-    box(horse, [0.36, 0.38, 0.7], [0, 1.3, 0.8], coat);
-    box(horse, [0.1, 0.55, 0.5], [0, 1.25, 0.42], mane);
-    box(horse, [0.18, 0.3, 0.12], [0, 0.5, -0.66], mane);
+    softBox(horse, [0.36, 0.38, 0.7], [0, 1.3, 0.8], coat);
+    softBox(horse, [0.1, 0.55, 0.5], [0, 1.25, 0.42], mane);
+    softBox(horse, [0.18, 0.3, 0.12], [0, 0.5, -0.66], mane);
     for (const [lx, lz, tilt] of [
       [-0.16, 0.45, -0.7],
       [0.16, 0.45, -0.4],
       [-0.16, -0.45, 0.6],
       [0.16, -0.45, 0.4],
     ]) {
-      const leg = box(horse, [0.13, 0.6, 0.13], [lx, 0.12, lz], coat);
+      const leg = softBox(horse, [0.13, 0.6, 0.13], [lx, 0.12, lz], coat);
       leg.rotation.x = tilt;
     }
-    box(horse, [0.56, 0.08, 0.6], [0, 0.86, -0.05], lambert('#ffd166'));
-    box(horse, [0.52, 0.12, 0.5], [0, 0.9, -0.05], mane);
+    softBox(horse, [0.56, 0.08, 0.6], [0, 0.86, -0.05], lambert('#ffd166'));
+    softBox(horse, [0.52, 0.12, 0.5], [0, 0.9, -0.05], mane);
     // o cano dourado passa na frente de quem monta (dá pra segurar)
     const pole = mesh(horse, CYL, lambert('#ffd166'), [0, 1.3, 0.34]);
     pole.scale.set(0.06, 5, 0.06);
     horses.push(horse);
   }
   const seat = seatAt(horses[0], 0, 0.96, -0.05);
-  horses.forEach((horse) => bake(horse));
+  horses.forEach((horse) => bake(horse, { soft: true }));
   bake(spin);
 
   const cycle = new Cycle(24, 4, bx);
@@ -958,24 +959,26 @@ const BUILDERS: Record<RideType, (kit: Kit, station: Station) => Attraction> = {
   drop: dropTower,
 };
 
-export const buildPark = (kit: Kit, stations: Station[]) =>
-  stations
-    .filter((station) => station.ride)
-    .map((station) => {
-      const attraction = BUILDERS[station.ride!.type](kit, station);
-      // placa com o print do projeto ao lado do embarque
-      const dx = station.bx - station.x;
-      const dz = station.bz - station.z;
-      const length = Math.hypot(dx, dz) || 1;
-      if (station.ride!.type === 'coaster')
-        rideSign(kit, station.x - 2.2, station.z - 3.4, station.x - 4.2, station.z, station);
-      else {
-        const sx = station.x + (-dz / length) * 3.3 + (dx / length) * 0.6;
-        const sz = station.z + (dx / length) * 3.3 + (dz / length) * 0.6;
-        rideSign(kit, sx, sz, sx - dx, sz - dz, station);
-      }
-      return attraction;
-    });
+export const buildPark = async (kit: Kit, stations: Station[], breathe: () => Promise<void>) => {
+  const attractions: Attraction[] = [];
+  for (const station of stations) {
+    if (!station.ride) continue;
+    attractions.push(BUILDERS[station.ride.type](kit, station));
+    // placa com o print do projeto ao lado do embarque
+    const dx = station.bx - station.x;
+    const dz = station.bz - station.z;
+    const length = Math.hypot(dx, dz) || 1;
+    if (station.ride.type === 'coaster')
+      rideSign(kit, station.x - 2.2, station.z - 3.4, station.x - 4.2, station.z, station);
+    else {
+      const sx = station.x + (-dz / length) * 3.3 + (dx / length) * 0.6;
+      const sz = station.z + (dx / length) * 3.3 + (dz / length) * 0.6;
+      rideSign(kit, sx, sz, sx - dx, sz - dz, station);
+    }
+    await breathe();
+  }
+  return attractions;
+};
 
 /** Varal de lampadinhas coloridas entre dois postes (com barriga no meio). */
 export const stringLights = (kit: Kit, a: [number, number, number], b: [number, number, number]) => {

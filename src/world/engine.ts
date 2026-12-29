@@ -3,7 +3,7 @@ import { milestones } from '@/lib/milestones';
 import {
   applyNight,
   bake,
-  box,
+  softBox as box,
   buildHalos,
   buildPools,
   collide,
@@ -12,12 +12,20 @@ import {
   glow,
   keep,
   lambert,
+  LampPool,
   mergeStatics,
+  peekChunks,
   seeded,
   toWorld,
   type Kit,
 } from './props';
 import * as G from './ground';
+import { Field } from './field';
+import { Forest } from './forest';
+import { Grass } from './grass';
+import { Quality, type Level } from './quality';
+import { noiseTexture, shared3d } from './surface';
+import { buildWater } from './water';
 import * as B from './buildings';
 import * as L from './life';
 import { Animal, ducks, type RideKind } from './animals';
@@ -109,14 +117,20 @@ export interface WorldHandle {
   extra: () => void;
   restore: (visited: string[], collected: number[]) => void;
   player: () => { x: number; z: number; angle: number };
-  /** Só pra testes: leva o boneco direto pra um ponto. */
-  teleport: (x: number, z: number) => void;
+  /** Só pra testes: prende a qualidade num degrau (0 = tudo ligado). */
+  holdQuality: (step: number) => void;
+  /** Só pra testes: leva o boneco direto pra um ponto e gira a câmera. */
+  teleport: (x: number, z: number, yaw?: number) => void;
   /** Só pra testes: onde está o bicho (ou o bugue) mais perto desse tipo. */
   locate: (kind: RideKind) => { x: number; z: number } | null;
+  /** Só pra testes: a cena e a câmera, pra medir o que pesa. */
+  inspect: () => { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
   /** Só pra testes: chamadas de desenho, triângulos e fps. */
   stats: () => {
     calls: number;
     triangles: number;
+    /** 0 = tudo ligado; cada degrau acima é mais leve. */
+    quality: number;
     fps: number;
     mode: string;
     /** O avião: altura acima do chão, velocidade e se está no chão. */
@@ -318,11 +332,11 @@ const buildPlayer = (scene: THREE.Scene, outfit: Outfit) => {
   shadowGeometry.rotateX(-Math.PI / 2);
   const shadow = new THREE.Mesh(
     shadowGeometry,
-    new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false }),
   );
   scene.add(shadow);
   eyes.forEach(keep);
-  bake(root);
+  bake(root, { soft: true });
   return { root, body, torso, head, legs, arms, eyes, shadow, rod };
 };
 
@@ -389,7 +403,10 @@ const dressHat = (head: THREE.Group, outfit: Outfit) => {
 
 /* ------------------------------------------------------------------ mundo */
 
-const buildWorld = (kit: Kit) => {
+/** Devolve o controle ao navegador de vez em quando: a tela de carregamento não congela. */
+type Breathe = () => Promise<void>;
+
+const buildWorld = async (kit: Kit, field: Field, breathe: Breathe) => {
   const mobile = kit.env.mobile;
   const rand = seeded(1234);
   const byId = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
@@ -400,26 +417,27 @@ const buildWorld = (kit: Kit) => {
     girassol: { x: S(25), z: S(42), w: 12, d: 8 },
     abobora: { x: S(-9), z: S(31.5), w: 8, d: 6 },
   };
-  G.buildTerrain(kit, ROADS, [
-    { x: YARD.x, z: YARD.z, r: 7, color: '#c9a46b' },
+  await field.build(ROADS, [
+    { x: YARD.x, z: YARD.z, r: 7, color: '#b08a5a' },
     ...RIDES.filter((ride) => ride.plaza > 0).map((ride) => ({
       x: ride.bx,
       z: ride.bz,
       r: ride.plaza,
-      color: '#d8c08a',
+      color: '#c4aa78',
     })),
-    { ...PENS.pigs, color: '#8a6440' },
-    { ...PENS.horses, color: '#b8975f' },
-    { x: S(-27), z: S(-50), r: 11, color: '#8fc95a' },
-    { ...FIELDS.milho, w: FIELDS.milho.w + 1, d: FIELDS.milho.d + 1, color: '#8a5a36' },
-    { ...FIELDS.girassol, w: FIELDS.girassol.w + 1, d: FIELDS.girassol.d + 1, color: '#8a5a36' },
-    { ...FIELDS.abobora, w: FIELDS.abobora.w + 1, d: FIELDS.abobora.d + 1, color: '#8a5a36' },
-    { x: S(14), z: S(-26), r: 5, color: '#c9a46b' },
-  ]);
-  G.buildWater(kit);
+    { ...PENS.pigs, color: '#6f5236' },
+    { ...PENS.horses, color: '#a5854f' },
+    { x: S(-27), z: S(-50), r: 11, color: '#93ab52', grass: true },
+    { ...FIELDS.milho, w: FIELDS.milho.w + 1, d: FIELDS.milho.d + 1, color: '#6f4a2e' },
+    { ...FIELDS.girassol, w: FIELDS.girassol.w + 1, d: FIELDS.girassol.d + 1, color: '#6f4a2e' },
+    { ...FIELDS.abobora, w: FIELDS.abobora.w + 1, d: FIELDS.abobora.d + 1, color: '#6f4a2e' },
+    { x: S(14), z: S(-26), r: 5, color: '#b08a5a' },
+  ], breathe);
+  await buildWater(kit, breathe);
+  G.banks(kit);
   G.waterfall(kit);
   G.bridges(kit);
-  G.farHills(kit);
+  await breathe();
 
   // currais
   G.pen(kit, PENS.pigs, 'e');
@@ -464,7 +482,8 @@ const buildWorld = (kit: Kit) => {
   };
   const labels: { sprite: THREE.Sprite; station: Station; base: THREE.Vector3 }[] = [];
   const firstMilestone = STATIONS.findIndex((s) => s.kind === 'milestone');
-  STATIONS.forEach((station, index) => {
+  for (const [index, station] of STATIONS.entries()) {
+    await breathe();
     const { id, bx, bz, x, z } = station;
     if (station.kind === 'project') {
       // o brinquedo é montado no parque, logo abaixo
@@ -515,10 +534,10 @@ const buildWorld = (kit: Kit) => {
     sprite.position.set(bx, ground + height, bz);
     kit.scene.add(sprite);
     labels.push({ sprite, station, base: sprite.scale.clone() });
-  });
+  }
 
   // parque dos projetos: um brinquedo por projeto, arco na entrada e varal de luzes
-  const attractions = buildPark(kit, STATIONS);
+  const attractions = await buildPark(kit, STATIONS, breathe);
   B.fairArch(kit, S(14.6), S(0.4), S(6), S(-5), 'PARQUE DOS PROJETOS');
   B.arcade(kit, 22, 6, 22, 2);
   const parkPosts: [number, number][] = [];
@@ -552,7 +571,9 @@ const buildWorld = (kit: Kit) => {
   // portaria na entrada (a cancela sobe quando alguém chega)
   const gatehouse = B.gatehouse(kit, 5.5, 114, 0, 1);
   // moradores, as casinhas deles e o que cada um faz
+  await breathe();
   const people = villagers(kit);
+  await breathe();
   // detalhes da fazenda
   D.barrels(kit, 11.5, -35.5);
   D.barrels(kit, 37.5, 21.5, 2);
@@ -593,7 +614,8 @@ const buildWorld = (kit: Kit) => {
   }
 
   // aeroporto no vale do norte (a estrada sai do curral dos cavalos e corta a serra)
-  buildAirport(kit);
+  await breathe();
+  await buildAirport(kit, breathe);
   B.signpost(kit, -2.5, -50, [
     { text: 'Aeroporto', toX: PASS[0][0], toZ: PASS[0][1] },
     { text: 'Terreiro', toX: YARD.x, toZ: YARD.z },
@@ -604,7 +626,9 @@ const buildWorld = (kit: Kit) => {
   ]);
 
   // roças, moinho e garagem
+  await breathe();
   G.field(kit, FIELDS.milho, 'milho');
+  await breathe();
   G.field(kit, FIELDS.girassol, 'girassol');
   G.field(kit, FIELDS.abobora, 'abobora');
   B.scarecrow(kit, FIELDS.milho.x, FIELDS.milho.z + FIELDS.milho.d / 2 + 1.2);
@@ -778,18 +802,19 @@ const buildWorld = (kit: Kit) => {
     const spot = pick(S(10), S(100), 2.4, 1.2);
     if (spot) G.rock(kit, spot[0], spot[1], 0.5 + rand() * 1.1);
   }
+  await breathe();
   const flowers: [number, number][] = [];
-  const tufts: [number, number][] = [];
-  const flowerCount = mobile ? 320 : 600;
-  const tuftCount = mobile ? 900 : 1900;
-  for (let i = 0; i < 14000 && (flowers.length < flowerCount || tufts.length < tuftCount); i++) {
+  const flowerCount = mobile ? 520 : 1100;
+  for (let i = 0; i < 9000 && flowers.length < flowerCount; i++) {
     const angle = rand() * Math.PI * 2;
     const r = Math.sqrt(rand()) * S(95);
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
-    if (!free(x, z, 0.6)) continue;
-    if (flowers.length < flowerCount && i % 3 === 0) flowers.push([x, z]);
-    else if (tufts.length < tuftCount) tufts.push([x, z]);
+    // em canteiros soltos, não espalhadas por igual
+    const patchy = Math.sin(x * 0.19 + 1.3) * Math.cos(z * 0.23) + 0.35 * Math.sin((x + z) * 0.6);
+    if (patchy < 0.15 || field.grassAt(x, z) < 0.6 || !free(x, z, 0.6)) continue;
+    flowers.push([x, z]);
+    if (i % 200 === 0) await breathe();
   }
   // mato em volta do aeroporto (no pé da serra) e grama no gramado dele
   for (let i = 0; i < (mobile ? 70 : 130); i++) {
@@ -800,19 +825,18 @@ const buildWorld = (kit: Kit) => {
     if (terrainHeight(x, z) > 9 || i % 3 === 0) G.pine(kit, x, z, 0.9 + rand() * 0.6);
     else G.roundTree(kit, x, z, 0.9 + rand() * 0.5, false, i);
   }
-  for (let i = 0; i < (mobile ? 500 : 1100); i++) {
+  for (let i = 0; i < (mobile ? 160 : 320); i++) {
     const x = (rand() - 0.5) * 316;
     const z = -178 - rand() * 108;
-    if (!airportGround(x, z) || nearRoad(x, z, 1)) continue;
-    if (i % 4 === 0) flowers.push([x, z]);
-    else tufts.push([x, z]);
+    if (airportGround(x, z) && !nearRoad(x, z, 1)) flowers.push([x, z]);
   }
-  G.meadow(kit, flowers, tufts);
+  G.meadow(kit, flowers);
+  await breathe();
 
   // vida
   L.butterflies(
     kit,
-    flowers.filter((_, i) => i % 30 === 0),
+    flowers.filter((_, i) => i % 55 === 0),
   );
   const fireflySpots: [number, number][] = [];
   for (let i = 0; i < STREAM_PATH.length; i += 5) {
@@ -830,7 +854,7 @@ const buildWorld = (kit: Kit) => {
   ]);
   L.swimmers(kit);
   L.birds(kit, 6);
-  L.clouds(kit, mobile ? 10 : 16, rand);
+  await breathe();
 
   // bichos
   const animals: Animal[] = [
@@ -849,6 +873,7 @@ const buildWorld = (kit: Kit) => {
     new Animal(kit, 'cachorro', { x: S(-8), z: S(-12), r: 2.5 }, 0, [S(-7), S(-10)]),
   ];
   ducks(kit);
+  await breathe();
   const buggy = new Buggy(kit, S(12.2) - 6.8, S(39) + 0.4, -1.5);
   const plane = new Plane(kit, PLANE_SPOT.x, PLANE_SPOT.z, PLANE_SPOT.angle);
   // barquinho amarrado no deque do lago
@@ -863,60 +888,119 @@ const buildWorld = (kit: Kit) => {
   const eggs = EGGS.map(([x, z]) => B.goldenEgg(kit, x, z));
 
   buildPools(kit, groundHeight);
+  await breathe();
   buildHalos(kit);
-  mergeStatics(kit);
+  await mergeStatics(kit, breathe);
+  field.clearGrass(kit.covers);
+  kit.covers = [];
+  await kit.forest.build(breathe);
   return { hooks, labels, eggs, animals, buggy, boat, plane, attractions, gatehouse, people };
 };
 
 /* ---------------------------------------------------------------- motor */
 
-export const createWorld = (
+/** O carregamento foi abandonado (a pessoa saiu da página no meio). */
+class Abandoned extends Error {}
+
+const breather = (cancelled: () => boolean): Breathe => {
+  const channel = new MessageChannel();
+  let last = performance.now();
+  return async () => {
+    if (performance.now() - last < 9) return;
+    await new Promise<void>((resolve) => {
+      channel.port1.onmessage = () => resolve();
+      channel.port2.postMessage(0);
+    });
+    if (cancelled()) throw new Abandoned();
+    last = performance.now();
+  };
+};
+
+/**
+ * Monta o mundo aos poucos e devolve os controles quando ele está pronto pra
+ * aparecer (materiais compilados e texturas na placa de vídeo). Devolve `null`
+ * se `cancelled` virar verdade no meio do caminho.
+ */
+export const createWorld = async (
   canvas: HTMLCanvasElement,
   events: WorldEvents,
   outfit: Outfit = DEFAULT_OUTFIT,
-): WorldHandle => {
+  cancelled: () => boolean = () => false,
+): Promise<WorldHandle | null> => {
   const mobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
-  // sombras de verdade do sol (no celular fica só a sombrinha redonda, pra não pesar)
-  const shadows = !mobile;
-  renderer.shadowMap.enabled = shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  try {
+    return await assemble(renderer, canvas, events, outfit, mobile, breather(cancelled));
+  } catch (error) {
+    renderer.dispose();
+    if (error instanceof Abandoned) return null;
+    throw error;
+  }
+};
+
+const assemble = async (
+  renderer: THREE.WebGLRenderer,
+  canvas: HTMLCanvasElement,
+  events: WorldEvents,
+  outfit: Outfit,
+  mobile: boolean,
+  breathe: Breathe,
+): Promise<WorldHandle> => {
+  const fullRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.6 : 1.75);
+  /**
+   * Sombras de verdade do sol. No computador tudo projeta sombra; no celular só
+   * o que não se mexe, e o mapa só é refeito quando a pessoa anda um pouco.
+   */
+  const SHADOW = mobile ? { size: 1024, reach: 34 } : { size: 2048, reach: 46 };
+  // conferir erro de shader faz a placa parar e esperar; só interessa em desenvolvimento
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.05;
   textureQuality.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  shared3d.uNoise.value = noiseTexture();
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#cdeeff', 90, 300);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 1600);
+  await breathe();
 
-  const kit = createKit(scene, mobile);
+  const forest = new Forest(scene, true);
+  const kit = createKit(scene, mobile, forest);
   const sky = new Sky(scene);
-  const { hooks, labels, eggs, animals, buggy, boat, plane, attractions, gatehouse, people } = buildWorld(kit);
+  const field = new Field(kit);
+  const grass = new Grass(kit, field, mobile ? 5200 : 12000, mobile ? 44 : 58);
+  const lamps = new LampPool(kit, mobile ? 2 : 4);
+  const { hooks, labels, eggs, animals, buggy, boat, plane, attractions, gatehouse, people } =
+    await buildWorld(kit, field, breathe);
+  await breathe();
+
+  const still = new Set<THREE.Object3D>(kit.chunks);
   /** Liga sombra (projeta e recebe) em tudo que é fosco; o chão só recebe. */
   const shade = (root: THREE.Object3D) => {
-    if (!shadows) return;
     root.traverse((object) => {
       if (!(object instanceof THREE.Mesh) || object.receiveShadow) return;
       const material = object.material as THREE.Material;
       if (!(material instanceof THREE.MeshLambertMaterial) || material.transparent) return;
-      object.castShadow = true;
+      object.castShadow = !mobile || still.has(object);
       object.receiveShadow = true;
     });
   };
-  if (shadows) {
+  {
     const sun = sky.sunLight;
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(SHADOW.size, SHADOW.size);
     const box = sun.shadow.camera;
-    box.left = box.bottom = -60;
-    box.right = box.top = 60;
+    box.left = box.bottom = -SHADOW.reach;
+    box.right = box.top = SHADOW.reach;
     box.near = 1;
-    box.far = 260;
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.06;
-    sun.shadow.radius = 2.5;
+    box.far = 270;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.radius = mobile ? 1.5 : 2.2;
     shade(scene);
-    plane.blobShadow = false;
+    plane.blobShadow = mobile;
   }
   let player = buildPlayer(scene, outfit);
   shade(player.root);
@@ -1362,15 +1446,25 @@ export const createWorld = (
   window.addEventListener('blur', onBlur);
 
   let portrait = false;
+  /** Qualidade em uso agora (muda sozinha se o aparelho não der conta). */
+  let level: Level = { ratio: 1, grass: 1, detail: 1, shadowEvery: 2 };
   const resize = () => {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(Math.max(0.6, fullRatio * level.ratio));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     portrait = camera.aspect < 0.9;
     camera.fov = portrait ? 66 : 55;
     camera.updateProjectionMatrix();
   };
+  const quality = new Quality((next) => {
+    level = next;
+    grass.setAmount(level.grass);
+    resize();
+  });
+  level = quality.level;
+  grass.setAmount(level.grass);
   resize();
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
@@ -1446,7 +1540,7 @@ export const createWorld = (
     void moving;
   };
 
-  const readInput = () => {
+  const readInput = (dt: number) => {
     let ix = state.joyX;
     let iz = state.joyZ;
     if (keys.has('arrowleft') || keys.has('a')) ix -= 1;
@@ -1458,9 +1552,10 @@ export const createWorld = (
       ix /= length;
       iz /= length;
     }
-    if (keys.has('q')) state.yaw += 0.03;
-    if (keys.has('r')) state.yaw -= 0.03;
     if (state.mode !== 'play' || state.paused) return [0, 0, 0, 0];
+    // por tempo, não por quadro: em tela de 144 Hz girava mais que o dobro
+    if (keys.has('q')) state.yaw += 1.8 * dt;
+    if (keys.has('r')) state.yaw -= 1.8 * dt;
     // a direção é relativa à câmera (o avião usa a direção crua: W sobe, A/D vira)
     const c = Math.cos(state.yaw);
     const s = Math.sin(state.yaw);
@@ -1468,7 +1563,7 @@ export const createWorld = (
   };
 
   const step = (dt: number, t: number) => {
-    const [ix, iz, rawX, rawZ] = readInput();
+    const [ix, iz, rawX, rawZ] = readInput(dt);
     const boost = keys.has('shift');
     const mount = state.mount;
     const attraction = state.attraction;
@@ -1831,24 +1926,170 @@ export const createWorld = (
   };
   state.night = 1 - sky.day > 0.5;
 
+  const lampFocus = new THREE.Vector3();
+  const shadowFocus = new THREE.Vector3();
+  const shadowDone = new THREE.Vector3(1e6, 0, 0);
+  const sunDone = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  let nextTidy = 0;
+  let frames = 0;
+  let idle = false;
+
+  /** Peças soltas (perna de bicho, plaquinha, cadeirinha): longe, viram um pontinho e não valem o desenho. */
+  const small: { object: THREE.Object3D; reach: number }[] = [];
+  const listSmall = () => {
+    scene.updateMatrixWorld(true);
+    scene.traverse((object) => {
+      const drawn = object instanceof THREE.Mesh || object instanceof THREE.Sprite;
+      if (!drawn || still.has(object) || object instanceof THREE.InstancedMesh || !object.matrixAutoUpdate) return;
+      if (object instanceof THREE.Mesh && !object.frustumCulled) return;
+      if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
+      const radius = object.geometry.boundingSphere!.radius * object.matrixWorld.getMaxScaleOnAxis();
+      // letreiro pequeno demais pra ler some antes: a tábua atrás dele continua lá
+      const text = object instanceof THREE.Mesh && Boolean((object.material as THREE.MeshBasicMaterial).map);
+      if (radius < 6) small.push({ object, reach: radius * (text ? 42 : 210) });
+    });
+  };
+  const hideSmall = () => {
+    // 1 = desenha, 2 = fora do alcance da câmera e da luz
+    const e = camera.position;
+    const zoom = (quality.step > 1 ? 0.7 : 1) * (55 / camera.fov);
+    for (const { object, reach } of small) {
+      const m = object.matrixWorld.elements;
+      const far = Math.hypot(m[12] - e.x, m[13] - e.y, m[14] - e.z) > reach * zoom;
+      object.layers.mask = far ? 2 : 1;
+    }
+  };
+
+  /** Tudo que depende de onde a câmera parou neste quadro. */
+  const tidy = (t: number, dt: number) => {
+    camera.updateMatrixWorld();
+    shared3d.uTime.value = t;
+    shared3d.uFeet.value.set(state.x, player.root.position.y, state.z);
+    // o "buraco" que mostra o boneco: até um pouco antes dele (e do que ele monta)
+    const size =
+      state.mount instanceof Plane ? 6 : state.mount instanceof Buggy || state.mount instanceof Boat ? 3 : state.mount ? 1.6 : state.attraction ? 3 : 0;
+    look.copy(player.root.position).setY(player.root.position.y + 1.1).applyMatrix4(camera.matrixWorldInverse);
+    const away = look.length();
+    if (state.mode === 'play' && away > size + 2) look.multiplyScalar((away - size) / away);
+    else look.set(0, 0, -0.01);
+    shared3d.uFocus.value.copy(look);
+    if (t > nextTidy) {
+      nextTidy = t + 0.2;
+      peekChunks(kit, camera.position, 13);
+      field.update(camera.position, level.detail);
+      hideSmall();
+    }
+    forest.update(camera, (mobile ? 38 : 56) * level.detail);
+    const intro = state.mode === 'intro';
+    // da vista aérea da abertura a grama nem se vê (os primeiros quadros já deixam ela pronta)
+    grass.mesh.visible = level.grass > 0 && (!intro || frames < 4);
+    if (grass.mesh.visible) grass.update(camera);
+    lampFocus.set(intro ? 0 : state.x, 0, intro ? 0 : state.z);
+    lamps.update(t, dt, lampFocus.x, lampFocus.z);
+  };
+
+  /** Sombra: no computador segue tudo; no celular só refaz quando anda. */
+  const updateShadow = () => {
+    camera.getWorldDirection(look);
+    if (state.mode === 'intro') shadowFocus.copy(orbitLook);
+    else {
+      look.setY(0).normalize();
+      shadowFocus.set(state.x, player.root.position.y, state.z).addScaledVector(look, SHADOW.reach * 0.42);
+    }
+    const sunMoved = sunDone.distanceToSquared(shared3d.uSunDir.value) > 0.0004;
+    const stale = mobile
+      ? shadowDone.distanceToSquared(shadowFocus) > 36 || sunMoved || frames < 4
+      : frames % level.shadowEvery === 0;
+    if (!stale || sky.day < 0.02) return;
+    shadowDone.copy(shadowFocus);
+    sunDone.copy(shared3d.uSunDir.value);
+    sky.aimSun(shadowFocus, SHADOW.reach, SHADOW.size);
+    renderer.shadowMap.needsUpdate = true;
+  };
+
   const clock = new THREE.Clock();
   let frame = 0;
   let fps = 0;
   const loop = () => {
     frame = requestAnimationFrame(loop);
+    // com uma janela aberta por cima, meio ritmo já basta
+    if (state.paused && (idle = !idle)) return;
     const raw = clock.getDelta();
     fps += (1 / Math.max(raw, 0.001) - fps) * 0.05;
-    const dt = Math.min(0.05, raw);
+    if (state.paused) quality.skip();
+    else quality.frame(raw);
+    advance(Math.min(0.05, raw));
+    renderer.render(scene, camera);
+  };
+  const advance = (dt: number) => {
+    frames++;
     kit.time.value += dt;
     const t = kit.time.value;
     kit.ticks.forEach((tick) => tick(t, dt));
-    kit.particles.update(dt);
     step(dt, t);
+    kit.particles.update(dt, camera.quaternion);
     updateTime(dt, t);
-    renderer.render(scene, camera);
+    tidy(t, dt);
+    updateShadow();
   };
+
+  // Perdeu a placa de vídeo (celular com pouca memória, aba dormindo): espera
+  // ela voltar em vez de ficar com a tela preta pra sempre.
+  const onLost = (event: Event) => {
+    event.preventDefault();
+    cancelAnimationFrame(frame);
+  };
+  const onRestored = () => {
+    frames = 0;
+    clock.getDelta();
+    loop();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
+
+  // tudo pronto antes de aparecer: cena no lugar, materiais compilados e
+  // texturas enviadas, uma de cada vez
   updateTime(1, 0);
+  advance(0.016);
+  listSmall();
+  nextTidy = 0;
+  advance(0.016);
+  await breathe();
+  await renderer.compileAsync(scene, camera);
+  await breathe();
+  const textures = new Set<THREE.Texture>();
+  const materials = new Set<THREE.Material>();
+  scene.traverse((object) => {
+    const list = (object as THREE.Mesh).material;
+    for (const material of Array.isArray(list) ? list : list ? [list] : []) {
+      if (material.visible) materials.add(material);
+      const { map } = material as THREE.MeshBasicMaterial;
+      if (map?.image) textures.add(map);
+    }
+  });
+  for (const texture of textures) {
+    renderer.initTexture(texture);
+    await breathe();
+  }
+  // o primeiro desenho é o mais caro (a placa recebe malhas e materiais): vai em
+  // partes, por trás da tela de espera, em vez de travar tudo de uma vez
+  const all = [...materials];
+  const PART = Math.ceil(all.length / 14);
+  all.forEach((material) => (material.visible = false));
+  for (let i = 0; i < all.length; i += PART) {
+    const part = all.slice(i, i + PART);
+    part.forEach((material) => (material.visible = true));
+    renderer.render(scene, camera);
+    part.forEach((material) => (material.visible = false));
+    await breathe();
+  }
+  all.forEach((material) => (material.visible = true));
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+  await breathe();
   events.onNight?.(state.night);
+  clock.start();
   loop();
 
   return {
@@ -1908,7 +2149,9 @@ export const createWorld = (
       collected.forEach((index) => eggs[index]?.collect(true));
     },
     player: () => ({ x: state.x, z: state.z, angle: state.angle }),
-    teleport: (x, z) => {
+    holdQuality: (step) => quality.hold(step),
+    teleport: (x, z, yaw) => {
+      if (yaw !== undefined) state.yaw = yaw;
       if (state.attraction) leaveAttraction();
       const mount = state.mount;
       if (mount instanceof Plane) mount.park(x, z, mount.angle);
@@ -1927,9 +2170,11 @@ export const createWorld = (
       const animal = rideable.find((a) => a.kind === kind && !a.ridden);
       return animal ? { x: animal.x, z: animal.z } : null;
     },
+    inspect: () => ({ scene, camera }),
     stats: () => ({
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
+      quality: quality.step,
       fps: Math.round(fps),
       mode: state.mode,
       flight: {
@@ -1947,6 +2192,8 @@ export const createWorld = (
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
@@ -1966,6 +2213,8 @@ export const createWorld = (
         }
       });
       disposeMaterials();
+      forest.dispose();
+      sky.sunLight.shadow.map?.dispose();
       renderer.dispose();
     },
   };

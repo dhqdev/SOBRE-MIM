@@ -104,22 +104,87 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * Quais trechos do riacho podem ser o mais perto de cada quadradinho do mapa.
+ * O sítio pergunta a distância da água o tempo todo (relevo, bichos, câmera);
+ * medir os 260 trechos toda vez era o que mais travava. A lista de cada
+ * quadradinho nasce na primeira pergunta e a resposta continua exata.
+ */
+const CELL = 6;
+/** Até onde a água escava o terreno. */
+const CARVE = 3.2;
+const FAR = 40;
+const CELL_REACH = CELL * Math.SQRT2;
+interface Cell {
+  segments: number[];
+  /** Longe de qualquer água: o relevo ali nem precisa medir. */
+  dry: boolean;
+}
+const cells = new Map<number, Cell>();
+const reaches = new Float32Array(STREAM_PATH.length - 1);
+
+const streamSegment = (i: number, x: number, z: number) => {
+  const [ax, az] = STREAM_PATH[i];
+  const [bx, bz] = STREAM_PATH[i + 1];
+  const dx = bx - ax;
+  const dz = bz - az;
+  const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  const ex = x - ax - dx * k;
+  const ez = z - az - dz * k;
+  return ex * ex + ez * ez;
+};
+
+const cellAt = (x: number, z: number) => {
+  const cx = Math.floor(x / CELL);
+  const cz = Math.floor(z / CELL);
+  const key = (cx + 2048) * 4096 + (cz + 2048);
+  let cell = cells.get(key);
+  if (!cell) {
+    const mx = (cx + 0.5) * CELL;
+    const mz = (cz + 0.5) * CELL;
+    let closest = Infinity;
+    for (let i = 0; i < reaches.length; i++) {
+      reaches[i] = Math.sqrt(streamSegment(i, mx, mz));
+      if (reaches[i] < closest) closest = reaches[i];
+    }
+    const segments: number[] = [];
+    for (let i = 0; i < reaches.length; i++) if (reaches[i] <= closest + CELL_REACH + 0.01) segments.push(i);
+    const water = Math.min(closest - STREAM_HALF, stillWater(mx, mz), Math.hypot(mx - POND.x, mz - POND.z) - POND.r);
+    cell = { segments, dry: water > CELL_REACH / 2 + CARVE };
+    cells.set(key, cell);
+  }
+  return cell;
+};
+
+/** Distância até o meio do riacho e o trecho mais perto (pra saber pra onde a água corre). */
+export const nearestStream = (x: number, z: number) => {
+  let best = Infinity;
+  let segment = 0;
+  for (const i of cellAt(x, z).segments) {
+    const d = streamSegment(i, x, z);
+    if (d < best) {
+      best = d;
+      segment = i;
+    }
+  }
+  return { distance: Math.sqrt(best), segment };
+};
+
 /** Distância até a água mais próxima (riacho, lago ou poço da cachoeira). */
 export const waterDistance = (x: number, z: number) => {
   let best = Infinity;
-  for (let i = 0; i < STREAM_PATH.length - 1; i++) {
-    const [ax, az] = STREAM_PATH[i];
-    const [bx, bz] = STREAM_PATH[i + 1];
-    const dx = bx - ax;
-    const dz = bz - az;
-    const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    const d = Math.hypot(x - ax - dx * k, z - az - dz * k) - STREAM_HALF;
+  const list = cellAt(x, z).segments;
+  for (let n = 0; n < list.length; n++) {
+    const d = streamSegment(list[n], x, z);
     if (d < best) best = d;
   }
+  best = Math.sqrt(best) - STREAM_HALF;
   best = Math.min(best, stillWater(x, z));
-  best = Math.min(best, Math.hypot(x - POND.x, z - POND.z) - POND.r);
-  return best;
+  return Math.min(best, Math.hypot(x - POND.x, z - POND.z) - POND.r);
 };
+
+/** Igual à `waterDistance`, mas longe da água responde "longe" sem medir. */
+export const shoreDistance = (x: number, z: number) => (cellAt(x, z).dry ? FAR : waterDistance(x, z));
 
 /** Distância até os lagos e o canal (sem o riacho). Dentro das ilhas volta a ser terra. */
 export const stillWater = (x: number, z: number) => {
@@ -200,13 +265,14 @@ const baseHeight = (wx: number, wz: number) => {
 };
 
 /** Altura do terreno (com o leito do riacho escavado). */
-export const terrainHeight = (x: number, z: number) => terrainFrom(x, z, waterDistance(x, z));
+export const terrainHeight = (x: number, z: number) => terrainFrom(x, z, shoreDistance(x, z));
 
 /** Mesma coisa, pra quem já mediu a distância até a água. */
 export const terrainFrom = (x: number, z: number, w: number) => {
   const base = baseHeight(x, z);
   const bed = WATER_Y - 0.9 + Math.max(0, w + STREAM_HALF) * 0.15;
-  const carve = 1 - smoothstep(-0.2, 3.2, w);
+  if (w >= CARVE) return base;
+  const carve = 1 - smoothstep(-0.2, CARVE, w);
   return base + (Math.min(base, bed) - base) * carve;
 };
 

@@ -22,7 +22,7 @@ import {
   WORLD_RADIUS,
 } from '@/world/terrain';
 import { APRON } from '@/world/airport';
-import { setMuted, sfx, unlockAudio } from '@/world/audio';
+import { restAudio, setMuted, sfx, unlockAudio } from '@/world/audio';
 import { music, TRACKS, type TrackId } from '@/world/music';
 import type { RideKind } from '@/world/animals';
 import { outfitById, type Outfit } from '@/world/outfits';
@@ -317,6 +317,7 @@ const World = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<WorldHandle | null>(null);
   const [started, setStarted] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [near, setNear] = useState<Station | null>(null);
   const [ride, setRide] = useState<RideState>({ riding: null, canMount: null });
   const [night, setNight] = useState(false);
@@ -378,6 +379,15 @@ const World = () => {
     saveSetting(AMBIENCE_KEY, ambience ? '1' : '0');
   }, [started, ambience]);
   useEffect(() => () => music.stop(), []);
+  // trocou de aba: o som para junto com o mundo
+  useEffect(() => {
+    const onVisibility = () => restAudio(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      restAudio(false);
+    };
+  }, []);
   useEffect(() => {
     world?.setTimeMode(timeMode);
     saveSetting(TIME_KEY, timeMode);
@@ -396,7 +406,7 @@ const World = () => {
       ]).catch(() => undefined) ?? Promise.resolve();
     void Promise.race([fontReady, new Promise((resolve) => setTimeout(resolve, 2500))]).then(() => {
       if (cancelled) return;
-      handle = createWorld(
+      return createWorld(
         canvas,
         {
           onNear: (station) => setNear(station),
@@ -441,11 +451,25 @@ const World = () => {
           },
         },
         outfitById(readSetting(OUTFIT_KEY)),
+        () => cancelled,
       );
-      handle.restore(readProgress().visited, readProgress().collected);
-      if (import.meta.env.DEV) (window as unknown as { __sitio: WorldHandle }).__sitio = handle;
-      setWorld(handle);
-    });
+    })
+      .then((made) => {
+        if (!made) return;
+        if (cancelled) {
+          made.dispose();
+          return;
+        }
+        handle = made;
+        handle.restore(readProgress().visited, readProgress().collected);
+        if (import.meta.env.DEV) (window as unknown as { __sitio: WorldHandle }).__sitio = handle;
+        setWorld(handle);
+      })
+      .catch((error: unknown) => {
+        // sem WebGL (ou sem memória): avisa em vez de carregar pra sempre
+        console.error(error);
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
       handle?.dispose();
@@ -614,6 +638,29 @@ const World = () => {
 
       <WorldVeil gone={!!world} />
 
+      {failed && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-[#0f0a1e] px-6 text-center">
+          <div>
+            <p className="text-lg font-semibold">O sítio não abriu neste aparelho.</p>
+            <p className="mt-2 text-sm text-white/75">
+              Ele precisa de aceleração gráfica (WebGL). Tente em outro navegador ou feche outras abas.
+            </p>
+            <div className="mt-6 flex justify-center gap-3 text-sm font-semibold">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-full bg-violet-500 px-5 py-2.5 hover:bg-violet-400"
+              >
+                Tentar de novo
+              </button>
+              <Link to="/" className="rounded-full border border-white/25 px-5 py-2.5 hover:bg-white/10">
+                Ver o site
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* tela inicial */}
       {world && !started && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(15,10,30,0.78)_0%,rgba(15,10,30,0.5)_55%,rgba(15,10,30,0.15)_100%)] px-5 text-center">
@@ -687,7 +734,7 @@ const World = () => {
       {/* HUD */}
       {started && (
         <>
-          <div className="absolute left-3 top-3 flex items-center gap-2 sm:left-4 sm:top-4">
+          <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5 sm:left-4 sm:top-4 sm:gap-2">
             <Link to="/" className={`${panel} flex items-center gap-1.5 px-3 py-2 text-sm font-medium`}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Site
@@ -739,7 +786,7 @@ const World = () => {
               </button>
               {musicMenu && (
                 <div
-                  className={`${panel} absolute left-0 top-11 z-10 w-56 animate-[world-pop_0.2s_ease-out] p-2 text-sm`}
+                  className={`${panel} absolute left-0 top-11 z-10 w-56 animate-[world-pop_0.2s_ease-out] p-2 text-sm max-sm:fixed max-sm:left-3 max-sm:top-[3.75rem]`}
                 >
                   <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
                     Música de fundo
@@ -774,7 +821,7 @@ const World = () => {
             </div>
           </div>
 
-          <div className="absolute right-3 top-3 flex flex-col items-end gap-2 sm:right-4 sm:top-4">
+          <div className="absolute right-3 top-[3.75rem] flex flex-col items-end gap-2 sm:right-4 sm:top-4">
             <div className={`${panel} flex items-center gap-3 px-3 py-2 text-sm font-semibold tabular-nums`}>
               <span title="Pontos visitados">
                 <span className="text-violet-300">★</span> {progress.visited.length}/{points}
@@ -788,7 +835,7 @@ const World = () => {
           </div>
 
           {/* avisos */}
-          <div className="pointer-events-none absolute left-1/2 top-16 flex -translate-x-1/2 flex-col items-center gap-2 sm:top-5">
+          <div className="pointer-events-none absolute left-1/2 top-[13rem] flex -translate-x-1/2 flex-col items-center gap-2 sm:top-16 lg:top-5">
             {toasts.map((toast) => (
               <p
                 key={toast.id}

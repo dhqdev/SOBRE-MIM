@@ -93,6 +93,26 @@ src/
 
 As cores seguem o tema claro ou escuro do aparelho. O sítio 3D é sempre escuro.
 
+## O sítio 3D por dentro
+
+Tudo fica em `src/world/`. O mundo é montado aos poucos (`createWorld` em `engine.ts`),
+para a tela de espera não congelar.
+
+| O que                                       | Arquivo                   |
+| ------------------------------------------- | ------------------------- |
+| Forma do terreno, riacho e lagos            | `terrain.ts`              |
+| Desenho do chão, das estradas e da serra    | `field.ts`                |
+| Grama em volta da câmera                    | `grass.ts`                |
+| Espécies de árvore e arbusto                | `forest.ts`               |
+| Água                                        | `water.ts`                |
+| Acabamento de madeira, telha, pedra e reboco | `surface.ts`              |
+| Céu, sol, nuvens e hora do dia              | `sky.ts`                  |
+| Degraus de qualidade para aparelho fraco    | `quality.ts`              |
+
+O sítio mede os quadros por segundo e, se estiver lento, desce um degrau de qualidade
+sozinho. O degrau fica guardado no navegador (`sitio:qualidade`). Em desenvolvimento,
+`window.__sitio` tem atalhos para testar: `teleport(x, z)`, `holdQuality(degrau)` e `stats()`.
+
 ## A janela do sítio 3D
 
 O botão "Entrar no meu mundo", na abertura, mostra um filme curto do próprio sítio

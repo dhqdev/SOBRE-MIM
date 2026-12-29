@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shared3d } from './surface';
 import { glowTexture } from './textures';
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -18,34 +19,43 @@ export const lightFor = (hour: number) => {
 
 const C = (hex: string) => new THREE.Color(hex);
 const PALETTE = {
-  dayTop: C('#2f86e0'),
-  dayHorizon: C('#cdeeff'),
-  duskTop: C('#2a2470'),
-  duskMid: C('#c2508a'),
-  duskHorizon: C('#ff8c4a'),
-  duskGlow: C('#ffcf73'),
-  nightTop: C('#04071a'),
-  nightHorizon: C('#1a2756'),
+  dayTop: C('#2a6fc4'),
+  dayHorizon: C('#c3dcec'),
+  duskTop: C('#2f2f68'),
+  duskMid: C('#b3607a'),
+  duskHorizon: C('#f29a5b'),
+  duskGlow: C('#ffc36b'),
+  nightTop: C('#050818'),
+  nightHorizon: C('#1b2748'),
 };
+const WHITE = C('#ffffff');
+const SUN_HIGH = C('#fff0d8');
+const SUN_LOW = C('#ff9550');
+const NOON_GLOW = C('#fff6e0');
+const scratch = new THREE.Color();
 
 /**
- * Céu do sítio: degradê que acompanha a hora de verdade, sol e lua que
- * cruzam o céu, estrelas de noite e as luzes da cena junto.
+ * Céu do sítio: degradê que acompanha a hora de verdade, sol com halo, nuvens
+ * que andam devagar, lua e estrelas de noite, e as luzes da cena junto.
  */
 export class Sky {
   private dome: THREE.Mesh;
-  private uniforms: {
-    top: { value: THREE.Color };
-    horizon: { value: THREE.Color };
-    mid: { value: THREE.Color };
-    glow: { value: THREE.Color };
-    sunDir: { value: THREE.Vector3 };
-    dusk: { value: number };
+  private uniforms = {
+    top: shared3d.uSkyTop,
+    horizon: shared3d.uSkyLow,
+    mid: { value: new THREE.Color() },
+    glow: { value: new THREE.Color() },
+    sunDir: { value: new THREE.Vector3(0, 0.2, -1) },
+    dusk: { value: 0 },
+    day: { value: 1 },
+    uNoise: shared3d.uNoise,
+    uTime: shared3d.uTime,
   };
-  private sun: THREE.Sprite;
   private moon: THREE.Sprite;
   private stars: THREE.Points;
   private starMaterial: THREE.PointsMaterial;
+  private toLight = new THREE.Vector3(0, 1, 0);
+  private toMoon = new THREE.Vector3(0, 1, 0);
   readonly hemi: THREE.HemisphereLight;
   readonly sunLight: THREE.DirectionalLight;
   readonly moonLight: THREE.DirectionalLight;
@@ -55,16 +65,8 @@ export class Sky {
   twilight = 0;
 
   constructor(private scene: THREE.Scene) {
-    this.uniforms = {
-      top: { value: new THREE.Color() },
-      horizon: { value: new THREE.Color() },
-      mid: { value: new THREE.Color() },
-      glow: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(0, 0.2, -1) },
-      dusk: { value: 0 },
-    };
     this.dome = new THREE.Mesh(
-      new THREE.SphereGeometry(480, 32, 16),
+      new THREE.SphereGeometry(900, 32, 18),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
@@ -73,7 +75,7 @@ export class Sky {
         vertexShader: /* glsl */ `
           varying vec3 vDir;
           void main() {
-            vDir = normalize(position);
+            vDir = position;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }
         `,
@@ -84,37 +86,60 @@ export class Sky {
           uniform vec3 glow;
           uniform vec3 sunDir;
           uniform float dusk;
+          uniform float day;
+          uniform sampler2D uNoise;
+          uniform float uTime;
           varying vec3 vDir;
           void main() {
             vec3 dir = normalize(vDir);
             float y = dir.y;
-            // três faixas: horizonte quente, meio rosado e topo
-            float low = smoothstep(-0.08, 0.22, y);
-            float high = smoothstep(0.12, 0.7, y);
+            // três faixas: horizonte claro, meio e topo
+            float low = smoothstep(-0.03, 0.2, y);
+            float high = smoothstep(0.08, 0.72, y);
             vec3 col = mix(horizon, mid, low);
             col = mix(col, top, high);
-            // brilho em volta do sol (bem forte no pôr do sol, perto do horizonte)
-            float facing = max(dot(dir, normalize(sunDir)), 0.0);
-            float near = pow(facing, 10.0);
-            float wide = pow(facing, 2.5) * (1.0 - smoothstep(0.0, 0.5, y));
-            col += glow * (near * 0.9 + wide * 0.55) * dusk;
-            col += glow * pow(facing, 60.0) * 0.4 * (1.0 - dusk);
+            // claridade em volta do sol (bem forte no pôr do sol, perto do horizonte)
+            float facing = max(dot(dir, sunDir), 0.0);
+            float wide = pow(facing, 3.0) * (1.0 - smoothstep(0.0, 0.55, y));
+            col += glow * (pow(facing, 12.0) * 0.5 + wide * 0.5) * dusk;
+            col += glow * pow(facing, 90.0) * 0.35 * day;
+
+            // nuvens num teto plano lá em cima: somem perto do horizonte
+            float lift = smoothstep(0.03, 0.2, y);
+            if (lift > 0.0) {
+              vec2 p = dir.xz / (y + 0.16);
+              vec2 wind = uTime * vec2(0.0016, 0.0007);
+              float shape = texture2D(uNoise, p * 0.085 + wind).r * 0.66 + texture2D(uNoise, p * 0.27 + wind * 1.9 + 0.2).r * 0.27
+                + texture2D(uNoise, p * 0.9 + wind * 2.6).g * 0.11;
+              float cover = smoothstep(0.5, 0.72, shape);
+              // o lado do sol é claro, a barriga é cinza
+              vec2 toSun = normalize(sunDir.xz + 0.0001) * 0.05;
+              float ahead = texture2D(uNoise, (p + toSun * 5.0) * 0.085 + wind).r;
+              float lit = clamp(0.62 + (shape - ahead) * 1.5 - cover * 0.16, 0.0, 1.0);
+              vec3 bright = mix(vec3(0.055, 0.07, 0.13), vec3(1.0, 0.99, 0.97), day);
+              vec3 shade = mix(vec3(0.02, 0.028, 0.06), vec3(0.56, 0.63, 0.74), day);
+              bright = mix(bright, glow * 1.05, dusk * 0.8);
+              shade = mix(shade, mid * 0.75, dusk * 0.8);
+              col = mix(col, mix(shade, bright, lit), cover * lift * 0.9);
+              col += glow * pow(facing, 8.0) * cover * lift * 0.18;
+              // disco do sol, atrás das nuvens
+              float disc = smoothstep(0.9993, 0.9997, facing);
+              col = mix(col, mix(vec3(1.0, 0.98, 0.9), glow * 1.25, dusk), disc * (1.0 - cover) * step(-0.02, sunDir.y));
+            } else {
+              float disc = smoothstep(0.9988, 0.9994, facing);
+              col = mix(col, glow * 1.25, disc * step(-0.06, sunDir.y));
+            }
             gl_FragColor = vec4(col, 1.0);
             #include <colorspace_fragment>
           }
         `,
       }),
     );
+    // por último entre os opacos: só pinta onde não tem nada na frente
+    this.dome.renderOrder = 0.5;
+    this.dome.frustumCulled = false;
     scene.add(this.dome);
 
-    this.sun = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTexture('#fff6d6', 'rgba(255,200,120,0)'),
-        fog: false,
-        depthWrite: false,
-      }),
-    );
-    this.sun.scale.setScalar(90);
     this.moon = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture('#eef2ff', 'rgba(160,180,255,0)'),
@@ -122,15 +147,15 @@ export class Sky {
         depthWrite: false,
       }),
     );
-    this.moon.scale.setScalar(46);
-    scene.add(this.sun, this.moon);
+    this.moon.scale.setScalar(70);
+    scene.add(this.moon);
 
     const positions: number[] = [];
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < 900; i++) {
       const a = Math.random() * Math.PI * 2;
-      const y = 0.12 + Math.random() * 0.88;
+      const y = 0.06 + Math.random() * 0.94;
       const r = Math.sqrt(1 - y * y);
-      positions.push(Math.cos(a) * r * 450, y * 450, Math.sin(a) * r * 450);
+      positions.push(Math.cos(a) * r * 850, y * 850, Math.sin(a) * r * 850);
     }
     const starGeometry = new THREE.BufferGeometry();
     starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -143,9 +168,10 @@ export class Sky {
       depthWrite: false,
     });
     this.stars = new THREE.Points(starGeometry, this.starMaterial);
+    this.stars.frustumCulled = false;
     scene.add(this.stars);
 
-    this.hemi = new THREE.HemisphereLight('#d8ecff', '#4d6b3a', 1.8);
+    this.hemi = new THREE.HemisphereLight('#cfe2f5', '#5a5f3c', 1.8);
     this.sunLight = new THREE.DirectionalLight('#fff1dc', 2.6);
     this.moonLight = new THREE.DirectionalLight('#9fb4ff', 0.5);
     scene.add(this.hemi, this.sunLight, this.sunLight.target, this.moonLight, this.moonLight.target);
@@ -158,66 +184,86 @@ export class Sky {
 
     // o pôr do sol pesa mais quando ainda tem um pouco de dia (antes de escurecer)
     const dusk = twilight * (0.35 + 0.65 * smoothstep(-0.15, 0.1, elevation));
-    const top = PALETTE.nightTop
-      .clone()
-      .lerp(PALETTE.dayTop, day)
-      .lerp(PALETTE.duskTop, dusk * 0.8);
-    const horizon = PALETTE.nightHorizon
-      .clone()
-      .lerp(PALETTE.dayHorizon, day)
-      .lerp(PALETTE.duskHorizon, dusk * 0.95);
     this.twilight = dusk;
-    const mid = top
-      .clone()
+    const top = this.uniforms.top.value;
+    const horizon = this.uniforms.horizon.value;
+    const mid = this.uniforms.mid.value;
+    top
+      .copy(PALETTE.nightTop)
+      .lerp(PALETTE.dayTop, day)
+      .lerp(PALETTE.duskTop, dusk * 0.7);
+    horizon
+      .copy(PALETTE.nightHorizon)
+      .lerp(PALETTE.dayHorizon, day)
+      .lerp(PALETTE.duskHorizon, dusk * 0.9);
+    mid
+      .copy(top)
       .lerp(horizon, 0.45)
-      .lerp(PALETTE.duskMid, dusk * 0.85);
-    this.uniforms.top.value.copy(top);
-    this.uniforms.horizon.value.copy(horizon);
-    this.uniforms.mid.value.copy(mid);
-    this.uniforms.glow.value.copy(PALETTE.duskGlow).lerp(C('#fff6e0'), 1 - dusk);
+      .lerp(PALETTE.duskMid, dusk * 0.7);
+    this.uniforms.glow.value.copy(PALETTE.duskGlow).lerp(NOON_GLOW, 1 - dusk);
     this.uniforms.dusk.value = dusk;
+    this.uniforms.day.value = day;
     const fog = this.scene.fog as THREE.Fog;
     // névoa puxa pro rosado no fim da tarde (o horizonte inteiro esquenta)
-    fog.color.copy(horizon).lerp(mid, 0.35 * dusk);
-    fog.near = 70 + day * 40;
-    fog.far = 210 + day * 90;
+    fog.color.copy(horizon).lerp(mid, 0.3 + 0.1 * dusk);
+    fog.near = 45 + day * 35;
+    fog.far = 300 + day * 180;
 
-    // o sol nasce no leste (+x) e se põe no oeste, sempre ao norte da câmera
+    // O sol nasce no leste (+x), passa alto às costas de quem entra no sítio e
+    // se põe no noroeste, na frente de quem chega: a luz vem sempre de onde ele está.
     const arc = ((hour - 6) / 12) * Math.PI;
-    this.sun.position.set(center.x + Math.cos(arc) * 330, center.y + elevation * 230 + 20, center.z - 300);
-    this.uniforms.sunDir.value.copy(this.sun.position).sub(center).normalize();
-    // sol baixo fica maior e alaranjado
-    this.sun.scale.setScalar(90 + dusk * 70);
-    const moonArc = arc + Math.PI;
-    this.moon.position.set(
-      center.x + Math.cos(moonArc) * 300,
-      center.y - elevation * 200 + 30,
-      center.z - 300,
-    );
-    this.sun.material.opacity = smoothstep(-0.25, 0.05, elevation);
+    const low = 1 - smoothstep(0.08, 0.5, elevation);
+    const sunDir = this.uniforms.sunDir.value;
+    sunDir.set(Math.cos(arc), elevation * 1.15, 0.55 * (1 - low) - 1.15 * low).normalize();
+    shared3d.uSunDir.value.copy(sunDir);
+    this.toLight.copy(sunDir).setY(Math.max(0.2, sunDir.y)).normalize();
+    this.toMoon.set(-Math.cos(arc) * 0.8, 0.75, -0.62).normalize();
+    this.moon.position
+      .copy(center)
+      .add(scratchVector.set(-Math.cos(arc) * 0.55, 0.42 - Math.max(0, elevation), -0.8).normalize().multiplyScalar(820));
     this.moon.material.opacity = smoothstep(0.1, -0.2, elevation);
-    this.sun.material.color.set('#ffffff').lerp(C('#ff9a4d'), Math.min(1, dusk * 1.2));
+    this.moon.visible = this.moon.material.opacity > 0.01;
     this.dome.position.copy(center);
     this.stars.position.copy(center);
     this.stars.rotation.y = t * 0.004;
     this.starMaterial.opacity = (1 - day) * (0.75 + Math.sin(t * 1.3) * 0.15);
+    this.stars.visible = day < 0.98;
 
-    this.hemi.intensity = 0.55 + day * 1.45;
-    this.hemi.color.set(day > 0.5 ? '#d8ecff' : '#7d8cff').lerp(C('#ffb08a'), dusk * 0.65);
-    this.hemi.groundColor.set(day > 0.5 ? '#4d6b3a' : '#1d2340');
-    this.sunLight.intensity = 2.7 * day;
-    this.sunLight.color.set('#fff1dc').lerp(C('#ff8a4a'), dusk * 0.9);
-    this.sunLight.position.set(
-      center.x + Math.cos(arc) * 60,
-      center.y + Math.max(8, elevation * 70),
-      center.z + 25,
-    );
-    this.sunLight.target.position.copy(center);
-    this.moonLight.intensity = 0.65 * (1 - day);
-    this.moonLight.position.set(center.x - Math.cos(arc) * 60, center.y + 60, center.z + 30);
+    this.hemi.intensity = 0.82 + day * 1.03 + dusk * 0.35;
+    this.hemi.color.set('#7d8cff').lerp(scratch.set('#cfe2f5'), day).lerp(scratch.set('#ffb592'), dusk * 0.6);
+    this.hemi.groundColor.set('#1d2340').lerp(scratch.set('#62633f'), day);
+    this.sunLight.intensity = 3.1 * day;
+    this.sunLight.color.copy(SUN_HIGH).lerp(SUN_LOW, dusk * 0.9);
+    shared3d.uSunColor.value.copy(this.sunLight.color).multiplyScalar(day);
+    this.moonLight.intensity = 1.05 * (1 - day);
+    this.moonLight.position.copy(center).addScaledVector(this.toMoon, 100);
     this.moonLight.target.position.copy(center);
+    if (day < 0.5) this.moon.material.color.copy(WHITE);
+  }
+
+  /**
+   * Centra a luz do sol (e a sombra) em `focus`, andando de quadradinho em
+   * quadradinho da sombra: sem isso as bordas ficam tremendo quando se anda.
+   */
+  aimSun(focus: THREE.Vector3, reach: number, resolution: number) {
+    const texel = (reach * 2) / resolution;
+    right.crossVectors(UP, this.toLight).normalize();
+    over.crossVectors(this.toLight, right);
+    snapped.copy(focus);
+    const a = snapped.dot(right);
+    const b = snapped.dot(over);
+    snapped.addScaledVector(right, Math.round(a / texel) * texel - a);
+    snapped.addScaledVector(over, Math.round(b / texel) * texel - b);
+    this.sunLight.target.position.copy(snapped);
+    this.sunLight.position.copy(snapped).addScaledVector(this.toLight, 130);
   }
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
+const right = new THREE.Vector3();
+const over = new THREE.Vector3();
+const snapped = new THREE.Vector3();
+const scratchVector = new THREE.Vector3();
 
 /** Hora local de agora, com minutos (ex.: 14.5 = 14h30). */
 export const localHour = () => {

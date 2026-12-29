@@ -11,6 +11,12 @@ export const unlockAudio = () => {
   }
 };
 
+/** Aba escondida: cala tudo (música, bichos, motor) até a pessoa voltar. */
+export const restAudio = (rest: boolean) => {
+  if (!ctx || ctx.state === 'closed') return;
+  void (rest ? ctx.suspend() : ctx.resume());
+};
+
 export const setMuted = (value: boolean) => {
   muted = value;
 };

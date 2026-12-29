@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BRIDGES,
   CHANNEL,
@@ -10,387 +11,46 @@ import {
   WATER_Y,
   bridgeDeck,
   groundHeight,
-  terrainFrom,
-  terrainHeight,
-  waterDistance,
   stillWater,
-  airportDistance,
-  inAirport,
+  terrainHeight,
 } from './terrain';
-import { box, glow, group, lambert, live, mesh, seeded, shared, type Kit } from './props';
+import { box, glow, lambert, live, mesh, seeded, shared, type Kit } from './props';
+import { shared3d } from './surface';
 
 /**
- * Chão do sítio: o relevo pintado (grama, estradinha de terra, roça), o
- * riacho com a cachoeira e o lago, as pontes, as cercas e as plantas.
+ * O que fica no chão do sítio: margens, cachoeira, pontes, cercas, roças e
+ * plantas. O relevo mora em `field.ts`, a água em `water.ts`, a grama em
+ * `grass.ts` e as árvores em `forest.ts`.
  */
 
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-export interface Road {
-  points: [number, number][];
-  width: number;
-}
-
-/** Mancha pintada no chão: retângulo (`w`/`d`) ou círculo (`r`). */
-export interface Patch {
-  x: number;
-  z: number;
-  w?: number;
-  d?: number;
-  r?: number;
-  color: string;
-}
-
-/* ------------------------------------------------------------------ relevo */
-
-const C = (hex: string) => new THREE.Color(hex);
-const GRASS_A = C('#6cc24e');
-const GRASS_B = C('#46993a');
-const GRASS_DRY = C('#93cc58');
-const HILL = C('#4c943e');
-const ROCKY = C('#6f8f5a');
-const MUD = C('#8b7652');
-const BED = C('#5f5a44');
-const DIRT = C('#c9a46b');
-const DIRT_DARK = C('#b28c58');
-
-const grassColor = (x: number, z: number, h: number, target: THREE.Color) => {
-  const n =
-    0.5 +
-    0.25 * Math.sin(x * 0.31 + z * 0.17) +
-    0.18 * Math.sin(x * 0.11 - z * 0.27 + 1.7) +
-    0.07 * Math.sin(x * 1.3 + z * 0.9);
-  target.copy(GRASS_A).lerp(GRASS_B, Math.max(0, Math.min(1, n)));
-  const dry = smoothstep(0.55, 0.95, Math.sin(x * 0.05 + 2.1) * Math.cos(z * 0.06 - 0.4));
-  target.lerp(GRASS_DRY, dry * 0.3);
-  target.lerp(HILL, smoothstep(5, 14, h) * 0.55);
-  target.lerp(ROCKY, smoothstep(16, 26, h) * 0.7);
-  return target;
-};
-
-const segmentDistance = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(x - ax - dx * k, z - az - dz * k);
-};
-
-const buildPlane = (
-  size: number,
-  segments: number,
-  height: (x: number, z: number) => { h: number; color: THREE.Color },
-  depth = size,
-  depthSegments = segments,
-  center: [number, number] = [0, 0],
-) => {
-  const geometry = new THREE.PlaneGeometry(size, depth, segments, depthSegments);
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(center[0], 0, center[1]);
-  const position = geometry.attributes.position;
-  const colors = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const { h, color } = height(x, z);
-    position.setY(i, h);
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
+/** Pedras roladas: bolas amassadas pelo ruído, cada uma de um jeito. */
+const ROCKS = [3, 11, 23, 42].map((seed) => {
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const p = geometry.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const lump =
+      0.2 * Math.sin(v.x * 2.7 + seed) * Math.cos(v.y * 2.3 - seed * 0.7) +
+      0.13 * Math.sin(v.z * 4.6 + seed * 1.3 + v.x * 2) +
+      0.05 * Math.sin(v.y * 9 + v.x * 8 + seed);
+    // topo achatado e lascas retas, como pedra de rio
+    v.multiplyScalar(0.92 + lump);
+    v.y = Math.min(v.y, 0.72 + 0.08 * Math.sin(v.x * 3 + seed));
+    p.setXYZ(i, v.x, v.y, v.z);
   }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-};
-
-export const buildTerrain = (kit: Kit, roads: Road[], patches: Patch[]) => {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const segments = roads.flatMap((road) =>
-    road.points.slice(1).map((point, i) => ({ a: road.points[i], b: point, half: road.width / 2 })),
-  );
-  const color = new THREE.Color();
-  const patchColors = patches.map((patch) => C(patch.color));
-  const rand = seeded(99);
-  const jitter = Array.from({ length: 64 }, () => rand());
-
-  // miolo detalhado (onde se anda)
-  const INNER = 280;
-  const paint = (x: number, z: number) => {
-    const far = Math.hypot(x, z) > S(112) && !inAirport(x, z) && airportDistance(x, z) > 40;
-    const w = far || airportDistance(x, z) < 30 ? 40 : waterDistance(x, z);
-    const h = terrainFrom(x, z, w);
-    grassColor(x, z, h, color);
-    // barranco de terra molhada e o fundo do riacho
-    color.lerp(MUD, 1 - smoothstep(0.2, 1.6, w));
-    color.lerp(BED, 1 - smoothstep(-1.4, 0, w));
-    patches.forEach((patch, index) => {
-      let k = 0;
-      if (patch.r !== undefined)
-        k = 1 - smoothstep(patch.r - 0.8, patch.r + 0.6, Math.hypot(x - patch.x, z - patch.z));
-      else {
-        const ex = Math.abs(x - patch.x) - (patch.w ?? 0) / 2;
-        const ez = Math.abs(z - patch.z) - (patch.d ?? 0) / 2;
-        k = 1 - smoothstep(-0.4, 0.8, Math.max(ex, ez));
-      }
-      if (k > 0) color.lerp(patchColors[index], k);
-    });
-    if (!far) {
-      let best = Infinity;
-      let half = 1;
-      for (const segment of segments) {
-        const d =
-          segmentDistance(x, z, segment.a[0], segment.a[1], segment.b[0], segment.b[1]) - segment.half;
-        if (d < best) {
-          best = d;
-          half = segment.half;
-        }
-      }
-      const road = 1 - smoothstep(-0.3, 0.7, best);
-      if (road > 0) {
-        const n = jitter[Math.abs(Math.floor(x * 3.1 + z * 7.3)) % jitter.length];
-        // trilho das rodas no meio da estrada
-        const rut = half > 1.4 && best < -half * 0.35 && best > -half * 0.75 ? 0.35 : 0;
-        color.lerp(DIRT, road).lerp(DIRT_DARK, road * (n * 0.35 + rut));
-      }
-    }
-    return { h, color };
-  };
-  const inner = buildPlane(INNER, kit.env.mobile ? 200 : 270, paint);
-  // vale do aeroporto e a estrada da serra (fora do miolo)
-  const VALLEY = { x0: -200, x1: 200, z0: -320, z1: -INNER / 2 };
-  const valley = buildPlane(
-    VALLEY.x1 - VALLEY.x0,
-    kit.env.mobile ? 100 : 200,
-    paint,
-    VALLEY.z1 - VALLEY.z0,
-    kit.env.mobile ? 45 : 90,
-    [(VALLEY.x0 + VALLEY.x1) / 2, (VALLEY.z0 + VALLEY.z1) / 2],
-  );
-  const valleyMesh = new THREE.Mesh(valley, material);
-  valleyMesh.matrixAutoUpdate = false;
-  valleyMesh.receiveShadow = true;
-  kit.scene.add(valleyMesh);
-  const innerMesh = new THREE.Mesh(inner, material);
-  innerMesh.matrixAutoUpdate = false;
-  innerMesh.receiveShadow = true;
-  kit.scene.add(innerMesh);
-
-  // anel grosso até o horizonte (fica por baixo do miolo)
-  const outer = buildPlane(1800, 150, (x, z) => {
-    const insideInner = Math.max(Math.abs(x), Math.abs(z)) < INNER / 2 - 1;
-    // no vale a serra é íngreme: bem longe da borda o anel afunda mais, pra não furar o chão fino
-    const valleyEdge = Math.min(x - VALLEY.x0, VALLEY.x1 - x, z - VALLEY.z0, VALLEY.z1 - z);
-    const sink = insideInner ? 1.5 : valleyEdge > 14 ? 10 : valleyEdge > 1 ? 1.5 : 0;
-    const h = terrainHeight(x, z) - sink;
-    grassColor(x, z, h, color);
-    return { h, color };
-  });
-  const outerMesh = new THREE.Mesh(outer, material);
-  outerMesh.matrixAutoUpdate = false;
-  outerMesh.receiveShadow = true;
-  kit.scene.add(outerMesh);
-};
+  const smooth = mergeVertices(geometry.deleteAttribute('normal').deleteAttribute('uv'), 1e-3);
+  smooth.computeVertexNormals();
+  return shared(smooth);
+});
+const pick = <T,>(list: T[], i: number) => list[Math.abs(i) % list.length];
 
 /* -------------------------------------------------------------------- água */
 
-const waterShader = (flow: number, opacity = 0.8) => {
-  const uniforms = THREE.UniformsUtils.merge([
-    THREE.UniformsLib.fog,
-    {
-      uTime: { value: 0 },
-      uDay: { value: 1 },
-      uDusk: { value: 0 },
-      uFlow: { value: flow },
-      uOpacity: { value: opacity },
-    },
-  ]);
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-    vertexShader: /* glsl */ `
-      #include <fog_pars_vertex>
-      attribute float across;
-      attribute float along;
-      varying float vAcross;
-      varying float vAlong;
-      varying vec3 vWorld;
-      void main() {
-        vAcross = across;
-        vAlong = along;
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        vec4 mvPosition = viewMatrix * world;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      #include <fog_pars_fragment>
-      uniform float uTime;
-      uniform float uDay;
-      uniform float uFlow;
-      uniform float uDusk;
-      uniform float uOpacity;
-      varying float vAcross;
-      varying float vAlong;
-      varying vec3 vWorld;
-      vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
-      void main() {
-        vec3 deep = mix(lin(vec3(0.05, 0.09, 0.22)), lin(vec3(0.1, 0.42, 0.62)), uDay);
-        vec3 shallow = mix(lin(vec3(0.12, 0.19, 0.38)), lin(vec3(0.34, 0.76, 0.82)), uDay);
-        float edge = clamp(abs(vAcross), 0.0, 1.2);
-        vec3 col = mix(deep, shallow, smoothstep(0.15, 0.95, edge));
-        vec3 sparkle = mix(lin(vec3(0.6, 0.66, 1.0)), vec3(1.0), uDay);
-        // correnteza: manchas alongadas descendo o riacho
-        vec2 p = uFlow > 0.5
-          ? vec2(vAlong * 0.4 - uTime * 1.6, vAcross * 2.6)
-          : vWorld.xz * 0.3 + vec2(uTime * 0.06, uTime * 0.04);
-        float n = noise(p) * 0.6 + noise(p * 2.3 + vec2(-uTime * 1.1 * uFlow, 3.1)) * 0.4;
-        float patches = smoothstep(0.58, 0.85, n);
-        // risquinhos finos de espuma correndo junto
-        float lines = uFlow * smoothstep(0.86, 1.0, sin(vAcross * 11.0 + noise(vec2(vAlong * 0.15 - uTime * 0.5, 0.0)) * 5.0))
-          * smoothstep(0.45, 0.8, noise(vec2(vAlong * 0.7 - uTime * 2.4, vAcross * 1.7)));
-        float ripple = sin(vWorld.x * 1.7 + uTime * 1.6) * sin(vWorld.z * 1.5 - uTime * 1.2);
-        col += sparkle * (patches * 0.32 + lines * 0.55 + smoothstep(0.8, 1.0, ripple) * 0.12 * (1.0 - uFlow));
-        float foam = smoothstep(0.8, 1.02, edge + (n - 0.5) * 0.25);
-        col = mix(col, sparkle * 0.95, foam * 0.7);
-        // pôr do sol refletido: a água esquenta pro laranja e rosa
-        col = mix(col, col * vec3(1.15, 0.7, 0.75) + lin(vec3(0.55, 0.3, 0.25)), uDusk * 0.55);
-        gl_FragColor = vec4(col, uOpacity);
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }
-    `,
-  });
-  return material;
-};
-
-export const buildWater = (kit: Kit) => {
-  const materials: THREE.ShaderMaterial[] = [];
-
-  // riacho: uma fita seguindo o leito
-  const half = STREAM_HALF + 0.9;
-  const positions: number[] = [];
-  const across: number[] = [];
-  const along: number[] = [];
-  const index: number[] = [];
-  let distance = 0;
-  STREAM_PATH.forEach(([x, z], i) => {
-    const [px, pz] = STREAM_PATH[Math.max(0, i - 1)];
-    const [nx, nz] = STREAM_PATH[Math.min(STREAM_PATH.length - 1, i + 1)];
-    if (i > 0) distance += Math.hypot(x - px, z - pz);
-    const tx = nx - px;
-    const tz = nz - pz;
-    const length = Math.hypot(tx, tz) || 1;
-    const ox = -tz / length;
-    const oz = tx / length;
-    positions.push(x + ox * half, WATER_Y, z + oz * half, x - ox * half, WATER_Y, z - oz * half);
-    across.push(1, -1);
-    along.push(distance, distance);
-    if (i > 0) {
-      const a = (i - 1) * 2;
-      // sentido anti-horário visto de cima, senão a fita fica de costas e some
-      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-  });
-  const ribbon = new THREE.BufferGeometry();
-  ribbon.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  ribbon.setAttribute('across', new THREE.Float32BufferAttribute(across, 1));
-  ribbon.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
-  ribbon.setIndex(index);
-  const streamMaterial = waterShader(1);
-  materials.push(streamMaterial);
-  const stream = new THREE.Mesh(ribbon, streamMaterial);
-  stream.renderOrder = 1;
-  kit.scene.add(stream);
-
-  // lagos, canal e Lagoa Escondida: uma malha só, recortada pela margem
-  {
-    const step = kit.env.mobile ? 1.4 : 1;
-    const [x0, x1, z0, z1] = [40, 124, 0, 86];
-    const nx = Math.ceil((x1 - x0) / step);
-    const nz = Math.ceil((z1 - z0) / step);
-    const pos: number[] = [];
-    const edge: number[] = [];
-    const ids = new Map<number, number>();
-    const dist: number[] = [];
-    for (let j = 0; j <= nz; j++)
-      for (let i = 0; i <= nx; i++) dist.push(stillWater(x0 + i * step, z0 + j * step));
-    const vertex = (i: number, j: number) => {
-      const key = j * (nx + 1) + i;
-      let id = ids.get(key);
-      if (id === undefined) {
-        id = pos.length / 3;
-        ids.set(key, id);
-        pos.push(x0 + i * step, WATER_Y - 0.01, z0 + j * step);
-        edge.push(Math.min(1.2, Math.max(0, 1 + dist[key] / 7)));
-      }
-      return id;
-    };
-    const tris: number[] = [];
-    for (let j = 0; j < nz; j++)
-      for (let i = 0; i < nx; i++) {
-        const k = j * (nx + 1) + i;
-        if (Math.min(dist[k], dist[k + 1], dist[k + nx + 1], dist[k + nx + 2]) > 0.9) continue;
-        const a = vertex(i, j);
-        const b = vertex(i + 1, j);
-        const c = vertex(i, j + 1);
-        const d = vertex(i + 1, j + 1);
-        tris.push(a, c, b, b, c, d);
-      }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geometry.setAttribute('across', new THREE.Float32BufferAttribute(edge, 1));
-    geometry.setAttribute('along', new THREE.Float32BufferAttribute(new Float32Array(edge.length), 1));
-    geometry.setIndex(tris);
-    const material = waterShader(0);
-    materials.push(material);
-    const lakes = new THREE.Mesh(geometry, material);
-    lakes.renderOrder = 1;
-    kit.scene.add(lakes);
-  }
-  // poço da cachoeira
-  for (const pool of [POND]) {
-    const disc = new THREE.CircleGeometry(pool.r + 0.9, 56);
-    disc.rotateX(-Math.PI / 2);
-    const count = disc.attributes.position.count;
-    const radial = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      radial[i] = Math.hypot(disc.attributes.position.getX(i), disc.attributes.position.getZ(i)) / pool.r;
-    }
-    disc.setAttribute('across', new THREE.BufferAttribute(radial, 1));
-    disc.setAttribute('along', new THREE.BufferAttribute(new Float32Array(count), 1));
-    const material = waterShader(0);
-    materials.push(material);
-    const water = new THREE.Mesh(disc, material);
-    water.position.set(pool.x, WATER_Y - 0.01, pool.z);
-    water.renderOrder = 1;
-    kit.scene.add(water);
-  }
-
-  kit.ticks.push((t) =>
-    materials.forEach((m) => {
-      m.uniforms.uTime.value = t;
-      m.uniforms.uDusk.value = kit.env.dusk;
-    }),
-  );
+/** Pedras, taboas e vitórias-régias nas margens (a água em si mora em `water.ts`). */
+export const banks = (kit: Kit) => {
   driftingBits(kit);
-  kit.night.hooks.push((night) => materials.forEach((m) => (m.uniforms.uDay.value = 1 - night)));
-
-  // pedras, taboas e vitórias-régias nas margens
   const rand = seeded(31);
-  const rockGeometry = shared(new THREE.DodecahedronGeometry(1, 0));
   for (let i = 4; i < STREAM_PATH.length - 4; i += 4) {
     const [x, z] = STREAM_PATH[i];
     const [nx, nz] = STREAM_PATH[i + 1];
@@ -402,7 +62,7 @@ export const buildWater = (kit: Kit) => {
     const rx = x + (-tz / length) * offset * side;
     const rz = z + (tx / length) * offset * side;
     if (nearBridge(rx, rz, 3)) continue;
-    const rock = mesh(kit.statics, rockGeometry, lambert(rand() > 0.5 ? '#9a978f' : '#85837c'), [
+    const rock = mesh(kit.statics, pick(ROCKS, i >> 2), lambert(rand() > 0.5 ? '#9a978f' : '#85837c'), [
       rx,
       terrainHeight(rx, rz) + 0.1,
       rz,
@@ -433,7 +93,7 @@ export const buildWater = (kit: Kit) => {
     const ox = (rand() - 0.5) * STREAM_HALF * 1.2;
     const oz = (rand() - 0.5) * STREAM_HALF * 1.2;
     if (nearBridge(x + ox, z + oz, 4)) continue;
-    const rock = mesh(kit.statics, rockGeometry, lambert('#8f8c84'), [x + ox, WATER_Y + 0.05, z + oz]);
+    const rock = mesh(kit.statics, pick(ROCKS, i), lambert('#8f8c84'), [x + ox, WATER_Y + 0.05, z + oz]);
     rock.scale.set(0.45 + rand() * 0.4, 0.3 + rand() * 0.25, 0.45 + rand() * 0.4);
     rock.rotation.y = rand() * 6;
   }
@@ -497,32 +157,54 @@ const reeds = (kit: Kit, x: number, z: number, rand: () => number) => {
 /** Cachoeira descendo a serra do oeste até o poço. */
 export const waterfall = (kit: Kit) => {
   const z0 = POND.z;
-  const x0 = -83.5;
-  const x1 = POND.x - POND.r + 0.6;
-  const steps = 36;
-  const width = 4.2;
+  // nasce no alto da serra do oeste e desce até a beira do poço
+  const x0 = S(-85);
+  const x1 = POND.x - POND.r + 1.6;
+  const steps = 48;
+  const across = 6;
+  const width = 5;
+  // a água passa por cima da pedra: usa o ponto mais alto em volta, senão a pedra fura a cachoeira
+  const over = (x: number, z: number) =>
+    Math.max(
+      WATER_Y + 0.06,
+      0.28 +
+        Math.max(
+          terrainHeight(x, z),
+          terrainHeight(x - 0.5, z),
+          terrainHeight(x + 0.5, z),
+          terrainHeight(x, z - 0.5),
+          terrainHeight(x, z + 0.5),
+        ),
+    );
   const positions: number[] = [];
   const uvs: number[] = [];
   const index: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const k = i / steps;
     const x = x0 + (x1 - x0) * k;
-    const y = Math.max(WATER_Y + 0.05, terrainHeight(x, z0) + 0.25);
-    positions.push(x, y, z0 - width / 2, x, y, z0 + width / 2);
-    uvs.push(0, k, 1, k);
-    if (i > 0) {
-      const a = (i - 1) * 2;
-      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    // abre um pouco enquanto cai
+    const wide = width * (0.72 + 0.4 * k);
+    for (let j = 0; j <= across; j++) {
+      const z = z0 + (j / across - 0.5) * wide;
+      positions.push(x, over(x, z), z);
+      uvs.push(j / across, k);
+      if (i > 0 && j > 0) {
+        const a = (i - 1) * (across + 1) + j - 1;
+        const b = a + across + 1;
+        index.push(a, b, a + 1, a + 1, b, b + 1);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(index);
-  const uniforms = THREE.UniformsUtils.merge([
-    THREE.UniformsLib.fog,
-    { uTime: { value: 0 }, uDay: { value: 1 } },
-  ]);
+  const uniforms = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+    uNoise: shared3d.uNoise,
+    uTime: shared3d.uTime,
+    uDay: { value: 1 },
+  };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -541,18 +223,22 @@ export const waterfall = (kit: Kit) => {
     `,
     fragmentShader: /* glsl */ `
       #include <fog_pars_fragment>
+      uniform sampler2D uNoise;
       uniform float uTime;
       uniform float uDay;
       varying vec2 vUv;
-      vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
       void main() {
-        float stripes = sin(vUv.y * 46.0 - uTime * 9.0 + sin(vUv.x * 23.0) * 2.0);
-        float foam = smoothstep(0.3, 1.0, stripes) * 0.6 + smoothstep(0.75, 1.0, vUv.y) * 0.5;
-        vec3 water = mix(lin(vec3(0.12, 0.2, 0.4)), lin(vec3(0.55, 0.85, 0.95)), uDay);
-        vec3 white = mix(lin(vec3(0.55, 0.62, 0.9)), vec3(1.0), uDay);
-        vec3 col = mix(water, white, clamp(foam, 0.0, 1.0));
-        float side = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
-        gl_FragColor = vec4(col, 0.88 * side);
+        // fios de água caindo, cada camada numa velocidade
+        float slow = texture2D(uNoise, vec2(vUv.x * 0.9, vUv.y * 0.55 - uTime * 0.34)).r;
+        float fast = texture2D(uNoise, vec2(vUv.x * 2.6 + 0.3, vUv.y * 0.42 - uTime * 0.52)).g;
+        float threads = smoothstep(0.32, 0.8, slow * 0.6 + fast * 0.55);
+        float foam = clamp(threads * 0.85 + smoothstep(0.8, 1.0, vUv.y) * 0.5, 0.0, 1.0);
+        float light = 0.12 + 0.88 * uDay;
+        vec3 col = mix(vec3(0.16, 0.34, 0.37), vec3(0.9, 0.95, 0.97), foam) * light;
+        float side = smoothstep(0.0, 0.14, vUv.x + (slow - 0.5) * 0.12) * smoothstep(1.0, 0.86, vUv.x + (fast - 0.5) * 0.12);
+        float ends = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+        gl_FragColor = vec4(col, mix(0.55, 0.95, foam) * side * ends);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }
@@ -561,27 +247,25 @@ export const waterfall = (kit: Kit) => {
   const fall = new THREE.Mesh(geometry, material);
   fall.renderOrder = 2;
   kit.scene.add(fall);
-  kit.ticks.push((t) => (uniforms.uTime.value = t));
   kit.night.hooks.push((night) => (uniforms.uDay.value = 1 - night));
 
   // pedras emoldurando a queda
   const rand = seeded(5);
-  const rock = shared(new THREE.DodecahedronGeometry(1, 0));
   for (let i = 0; i < 14; i++) {
     const k = rand();
     const x = x0 + (x1 - x0) * k;
     const side = i % 2 ? 1 : -1;
     const z = z0 + side * (width / 2 + 0.6 + rand() * 1.2);
-    const m = mesh(kit.statics, rock, lambert(i % 3 ? '#8f8c86' : '#77756f'), [
+    const m = mesh(kit.statics, pick(ROCKS, i), lambert(i % 3 ? '#8f8c86' : '#77756f'), [
       x,
-      terrainHeight(x, z) + 0.2,
+      Math.min(terrainHeight(x + 0.8, z), terrainHeight(x, z)) + 0.1,
       z,
     ]);
-    m.scale.set(0.9 + rand() * 1.2, 0.8 + rand() * 1.4, 0.9 + rand());
+    m.scale.set(1.1 + rand() * 1.2, 0.9 + rand() * 1.3, 1.1 + rand());
     m.rotation.set(rand(), rand() * 6, rand());
   }
   // espuma e névoa lá embaixo
-  const foot = new THREE.Vector3(x1 + 0.6, WATER_Y + 0.2, z0);
+  const foot = new THREE.Vector3(x1 - 0.4, WATER_Y + 0.2, z0);
   let next = 0;
   kit.ticks.push((t) => {
     if (t < next) return;
@@ -802,86 +486,46 @@ export const pen = (
 
 /* ----------------------------------------------------------------- plantas */
 
-const CONE = shared(new THREE.ConeGeometry(1, 1, 7));
-const BLOB = shared(new THREE.IcosahedronGeometry(1, 1));
-const TRUNK = shared(new THREE.CylinderGeometry(0.18, 0.28, 1, 6));
+const BLOB = shared(new THREE.IcosahedronGeometry(1, 2));
 
 export const pine = (kit: Kit, x: number, z: number, scale = 1) => {
-  const g = group(kit, x, z);
-  g.scale.setScalar(scale);
-  const trunk = mesh(g, TRUNK, lambert('#6b4423'), [0, 0.8, 0]);
-  trunk.scale.set(1, 1.6, 1);
-  const tones = ['#2f7a45', '#3a8a4f', '#47995a'];
-  [
-    [1.7, 2.2, 2.0],
-    [1.3, 1.9, 3.2],
-    [0.85, 1.6, 4.3],
-  ].forEach(([r, h, y], i) => {
-    const cone = mesh(g, CONE, lambert(tones[i]), [0, y, 0]);
-    cone.scale.set(r, h, r);
-  });
+  kit.forest.add('pinheiro', x, terrainHeight(x, z), z, scale);
   kit.obstacles.push({ x, z, r: 0.5 * scale });
 };
 
 export const roundTree = (kit: Kit, x: number, z: number, scale = 1, fruit = false, seed = 0) => {
-  const g = group(kit, x, z);
-  g.scale.setScalar(scale);
-  const trunk = mesh(g, TRUNK, lambert('#7a4f2c'), [0, 1.1, 0]);
-  trunk.scale.set(1.1, 2.2, 1.1);
-  const tones = ['#4fa04a', '#5cb455', '#3f8f40'];
-  const blobs: [number, number, number, number][] = [
-    [0, 3, 0, 1.6],
-    [0.9, 2.6, 0.4, 1.1],
-    [-0.8, 2.7, -0.3, 1.15],
-    [0.1, 3.7, -0.4, 1.0],
-  ];
-  blobs.forEach(([bx, by, bz, r], i) => {
-    const blob = mesh(g, BLOB, lambert(tones[(i + seed) % 3]), [bx, by, bz]);
-    blob.scale.setScalar(r);
-  });
-  if (fruit) {
-    const color = seed % 2 ? '#ff8c2b' : '#e8443a';
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + seed;
-      box(
-        g,
-        [0.24, 0.24, 0.24],
-        [Math.cos(a) * 1.45, 2.5 + (i % 3) * 0.45, Math.sin(a) * 1.45],
-        lambert(color),
-      );
-    }
-  }
+  const kind = fruit ? (seed % 2 ? 'laranjeira' : 'macieira') : seed % 5 < 2 ? 'frondosa' : 'arvore';
+  kit.forest.add(kind, x, terrainHeight(x, z), z, scale);
   kit.obstacles.push({ x, z, r: 0.55 * scale });
 };
 
 /** Ipê roxo florido, com pétalas caindo. */
 export const ipe = (kit: Kit, x: number, z: number, scale = 1) => {
-  const g = group(kit, x, z);
-  g.scale.setScalar(scale);
-  const trunk = mesh(g, TRUNK, lambert('#5e4030'), [0, 1.6, 0]);
-  trunk.scale.set(1.4, 3.2, 1.4);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.4;
-    const branch = mesh(g, TRUNK, lambert('#5e4030'), [Math.cos(a) * 0.55, 3.6, Math.sin(a) * 0.55]);
-    branch.scale.set(0.6, 1.8, 0.6);
-    branch.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
-  }
-  const tones = ['#b56cf0', '#9d4edd', '#d29bff', '#c77dff'];
-  const rand = seeded(Math.round(x * 13 + z * 7) + 77);
-  for (let i = 0; i < 9; i++) {
+  const y = terrainHeight(x, z);
+  kit.forest.add('ipe', x, y, z, scale);
+  // pétalas caídas em volta do tronco
+  const rand = seeded(Math.round(Math.abs(x * 13 + z * 7)) + 77);
+  const petals = new THREE.InstancedMesh(
+    shared(new THREE.CircleGeometry(0.09, 5)),
+    new THREE.MeshLambertMaterial(),
+    kit.env.mobile ? 70 : 150,
+  );
+  const matrix = new THREE.Matrix4();
+  const turn = new THREE.Quaternion();
+  const spin = new THREE.Euler();
+  const tones = ['#b06ad8', '#c98be6', '#9a4fc9'].map((c) => new THREE.Color(c));
+  for (let i = 0; i < petals.count; i++) {
     const a = rand() * Math.PI * 2;
-    const r = rand() * 1.8;
-    const blob = mesh(g, BLOB, lambert(tones[i % tones.length]), [
-      Math.cos(a) * r,
-      4.4 + rand() * 1.4,
-      Math.sin(a) * r,
-    ]);
-    blob.scale.setScalar(1 + rand() * 0.7);
+    const r = Math.sqrt(rand()) * 3.6 * scale;
+    const px = x + Math.cos(a) * r;
+    const pz = z + Math.sin(a) * r;
+    turn.setFromEuler(spin.set(-Math.PI / 2 + (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5, rand() * 6));
+    matrix.compose(new THREE.Vector3(px, terrainHeight(px, pz) + 0.05, pz), turn, new THREE.Vector3(1, 1, 1));
+    petals.setMatrixAt(i, matrix);
+    petals.setColorAt(i, tones[i % 3]);
   }
-  // tapete de pétalas no chão
-  const carpet = new THREE.CircleGeometry(3.4 * scale, 18);
-  carpet.rotateX(-Math.PI / 2);
-  mesh(kit.statics, carpet, lambert('#c79ae8'), [x, terrainHeight(x, z) + 0.04, z]);
+  petals.computeBoundingSphere();
+  kit.scene.add(petals);
   kit.obstacles.push({ x, z, r: 0.7 * scale });
   let next = 0;
   kit.ticks.push((t) => {
@@ -889,44 +533,24 @@ export const ipe = (kit: Kit, x: number, z: number, scale = 1) => {
     next = t + 0.45;
     const a = Math.random() * Math.PI * 2;
     const r = Math.random() * 2.6 * scale;
-    kit.particles.spawn([x + Math.cos(a) * r, g.position.y + 4.2 * scale, z + Math.sin(a) * r], {
-      color: Math.random() > 0.5 ? '#d29bff' : '#b56cf0',
+    kit.particles.spawn([x + Math.cos(a) * r, y + 4.2 * scale, z + Math.sin(a) * r], {
+      color: Math.random() > 0.5 ? '#c98be6' : '#b06ad8',
       velocity: [0.4 + Math.random() * 0.3, -0.9, 0.2],
-      size: 0.13,
+      size: 0.09,
       life: 4,
     });
   });
 };
 
 export const bush = (kit: Kit, x: number, z: number, scale = 1, flowers = false) => {
-  const g = group(kit, x, z);
-  g.scale.setScalar(scale);
-  [
-    [0, 0.45, 0, 0.75],
-    [0.55, 0.35, 0.15, 0.55],
-    [-0.5, 0.35, -0.1, 0.55],
-  ].forEach(([bx, by, bz, r], i) => {
-    const blob = mesh(g, BLOB, lambert(i ? '#4f9f45' : '#5bb050'), [bx, by, bz]);
-    blob.scale.setScalar(r);
-  });
-  if (flowers) {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      box(
-        g,
-        [0.14, 0.14, 0.14],
-        [Math.cos(a) * 0.65, 0.65 + (i % 2) * 0.2, Math.sin(a) * 0.5],
-        lambert(i % 2 ? '#ff7eb6' : '#ffd166'),
-      );
-    }
-  }
+  kit.forest.add(flowers ? 'florido' : 'arbusto', x, terrainHeight(x, z), z, scale);
   kit.obstacles.push({ x, z, r: 0.6 * scale });
 };
 
 export const rock = (kit: Kit, x: number, z: number, scale = 1, solidRock = true) => {
   const m = mesh(
     kit.statics,
-    shared(new THREE.DodecahedronGeometry(1, 0)),
+    pick(ROCKS, Math.round(Math.abs(x * 3 + z))),
     lambert(scale > 1.2 ? '#8b8984' : '#9d9a92'),
     [x, terrainHeight(x, z) + 0.15 * scale, z],
   );
@@ -935,61 +559,83 @@ export const rock = (kit: Kit, x: number, z: number, scale = 1, solidRock = true
   if (solidRock) kit.obstacles.push({ x, z, r: scale * 0.8 });
 };
 
-/** Flores e tufos de capim espalhados (instanciados: milhares sem pesar). */
-export const meadow = (kit: Kit, flowers: [number, number][], tufts: [number, number][]) => {
-  const matrix = new THREE.Matrix4();
-  const quaternion = new THREE.Quaternion();
-  const scale = new THREE.Vector3();
-  const position = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-
-  const stem = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.05, 0.38, 0.05),
-    lambert('#3f8f3a'),
-    flowers.length,
-  );
-  const head = new THREE.InstancedMesh(
-    new THREE.OctahedronGeometry(0.13, 0),
-    new THREE.MeshLambertMaterial({ flatShading: true }),
-    flowers.length,
-  );
-  const palette = ['#ff7eb6', '#ffd166', '#ffffff', '#c4b5fd', '#ff9f68', '#8ec5ff'].map(
+/** Florzinhas do campo: cinco pétalas abertas em cima de um cabinho, balançando no vento. */
+export const meadow = (kit: Kit, flowers: [number, number][]) => {
+  const position: number[] = [];
+  const color: number[] = [];
+  const triangle = (points: number[], tone: number) => {
+    position.push(...points);
+    for (let i = 0; i < 3; i++) color.push(tone, tone, tone);
+  };
+  // cabinho (cor negativa = verde, no shader)
+  triangle([-0.015, 0, 0, 0.015, 0, 0, 0, 0.36, 0], -1);
+  triangle([0, 0, -0.015, 0, 0, 0.015, 0, 0.36, 0], -1);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const b = a + 0.95;
+    const m = (a + b) / 2;
+    const at = (angle: number, r: number, y: number) => [Math.cos(angle) * r, y, Math.sin(angle) * r];
+    triangle([0, 0.35, 0, ...at(b, 0.1, 0.385), ...at(a, 0.1, 0.385)], 0.86);
+    triangle([...at(a, 0.1, 0.385), ...at(b, 0.1, 0.385), ...at(m, 0.155, 0.38)], 1);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const b = a + Math.PI / 2;
+    const r = 0.045;
+    triangle([0, 0.41, 0, Math.cos(b) * r, 0.385, Math.sin(b) * r, Math.cos(a) * r, 0.385, Math.sin(a) * r], -2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  geometry.setAttribute('tone', new THREE.Float32BufferAttribute(color.filter((_, i) => i % 3 === 0), 1));
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared3d.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float tone;\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        if (tone < -1.5) vColor = vec3(0.95, 0.62, 0.1);
+        else if (tone < 0.0) vColor = vec3(0.1, 0.2, 0.05);
+        else vColor *= tone;
+        transformed.xz += vec2(0.09, 0.05) * sin(uTime * 1.9 + instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2]) * position.y;`,
+      );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;',
+    );
+  };
+  material.customProgramCacheKey = () => 'sitio-flor';
+  const palette = ['#e58fb5', '#f0c04a', '#f6f1e6', '#b9a3ea', '#ee9a5f', '#f6f1e6'].map(
     (c) => new THREE.Color(c),
   );
+  // um grupo por quarteirão: só desenha as flores que estão na tela
+  const cells = new Map<string, [number, number, number][]>();
   flowers.forEach(([x, z], i) => {
-    const y = terrainHeight(x, z);
-    matrix.makeTranslation(x, y + 0.19, z);
-    stem.setMatrixAt(i, matrix);
-    quaternion.setFromAxisAngle(up, i);
-    matrix.compose(position.set(x, y + 0.42, z), quaternion, scale.set(1, 0.7, 1));
-    head.setMatrixAt(i, matrix);
-    head.setColorAt(i, palette[i % palette.length]);
+    const key = `${Math.floor(x / 90)}:${Math.floor(z / 90)}`;
+    cells.set(key, [...(cells.get(key) ?? []), [x, z, i]]);
   });
-  kit.scene.add(stem, head);
-
-  const tuft = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.12, 0.55, 3),
-    new THREE.MeshLambertMaterial({ flatShading: true }),
-    tufts.length * 3,
-  );
-  const greens = ['#4f9f3f', '#66b84f', '#3f8a37', '#7cc35a'].map((c) => new THREE.Color(c));
-  let n = 0;
-  tufts.forEach(([x, z], i) => {
-    const y = terrainHeight(x, z);
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2 + i;
-      quaternion.setFromAxisAngle(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 0.25);
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  cells.forEach((list) => {
+    const patch = new THREE.InstancedMesh(shared(geometry), material, list.length);
+    list.forEach(([x, z, i], n) => {
+      quaternion.setFromAxisAngle(up, i);
+      const size = 1 + ((i * 0.618) % 1) * 0.7;
       matrix.compose(
-        position.set(x + Math.cos(a) * 0.12, y + 0.22, z + Math.sin(a) * 0.12),
+        new THREE.Vector3(x, terrainHeight(x, z) - 0.02, z),
         quaternion,
-        scale.set(1, 0.8 + (k % 2) * 0.4, 1),
+        new THREE.Vector3(size, size, size),
       );
-      tuft.setMatrixAt(n, matrix);
-      tuft.setColorAt(n, greens[(i + k) % greens.length]);
-      n++;
-    }
+      patch.setMatrixAt(n, matrix);
+      patch.setColorAt(n, palette[i % palette.length]);
+    });
+    patch.computeBoundingSphere();
+    patch.matrixAutoUpdate = false;
+    kit.scene.add(patch);
   });
-  kit.scene.add(tuft);
 };
 
 export type Crop = 'milho' | 'girassol' | 'abobora';
@@ -1066,20 +712,6 @@ export const field = (kit: Kit, rect: { x: number; z: number; w: number; d: numb
   }
 };
 
-/** Serras lá longe, sumindo na névoa. */
-export const farHills = (kit: Kit) => {
-  const rand = seeded(17);
-  const tones = ['#5b8a63', '#4f7d5f', '#678f6a'];
-  for (let i = 0; i < 34; i++) {
-    const a = (i / 34) * Math.PI * 2 + rand() * 0.15;
-    const r = 400 + rand() * 70;
-    const h = 22 + rand() * 26;
-    const m = mesh(kit.statics, BLOB, lambert(tones[i % 3]), [Math.cos(a) * r, 16, Math.sin(a) * r]);
-    m.scale.set(h * 2.4, h, h * 1.8);
-    m.rotation.y = rand() * 6;
-  }
-};
-
 /** Pedra-caminho no meio do gramado (decoração). */
 export const steppingStones = (kit: Kit, points: [number, number][]) => {
   points.forEach(([x, z], i) => {
@@ -1108,7 +740,7 @@ const driftingBits = (kit: Kit) => {
   const count = kit.env.mobile ? 36 : 60;
   const bits = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.28, 0.03, 0.2),
-    new THREE.MeshLambertMaterial({ flatShading: true }),
+    new THREE.MeshLambertMaterial(),
     count,
   );
   const colors = ['#ffffff', '#e8f6ff', '#7fbf45', '#d9a441', '#ffffff', '#b56cf0'].map(
@@ -1164,25 +796,6 @@ const driftingBits = (kit: Kit) => {
 
 /** Salgueiro-chorão: fica lindo na beira d'água, com os galhos caindo. */
 export const willow = (kit: Kit, x: number, z: number, scale = 1) => {
-  const g = group(kit, x, z);
-  g.scale.setScalar(scale);
-  g.rotation.y = x * 0.37 + z;
-  const trunk = mesh(
-    g,
-    shared(new THREE.CylinderGeometry(0.28, 0.4, 3.4, 6)),
-    lambert('#6b4a33'),
-    [0, 1.7, 0],
-  );
-  trunk.rotation.z = 0.08;
-  const crown = mesh(g, shared(new THREE.IcosahedronGeometry(1, 0)), lambert('#7fbf55'), [0, 3.9, 0]);
-  crown.scale.set(2.3, 1.2, 2.3);
-  const strand = lambert('#8fcc5f');
-  const dark = lambert('#6aa848');
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const r = 1.7 + (i % 3) * 0.35;
-    const h = 1.8 + ((i * 7) % 5) * 0.35;
-    box(g, [0.38, h, 0.38], [Math.cos(a) * r, 4.1 - h / 2, Math.sin(a) * r], i % 2 ? strand : dark);
-  }
+  kit.forest.add('salgueiro', x, terrainHeight(x, z), z, scale);
   kit.obstacles.push({ x, z, r: 0.45 * scale });
 };

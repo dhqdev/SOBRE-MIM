@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { terrainHeight } from './terrain';
-import { softGlowTexture } from './textures';
+import { softDotTexture, softGlowTexture } from './textures';
+import { KIND, paintedMaterial } from './surface';
+import type { Forest } from './forest';
 
 /**
  * Peças básicas do sítio: materiais, caixinhas, partículas, colisão e o
@@ -25,6 +28,23 @@ export interface Wall {
   bz: number;
 }
 
+/** Uma luminária do sítio. As luzes de verdade são poucas e vão pra mais perto da pessoa. */
+export interface Lamp {
+  position: THREE.Vector3;
+  color: THREE.Color;
+  base: number;
+  distance: number;
+}
+
+/** Área coberta por piso, casa ou pedra: ali não nasce grama. */
+export interface Cover {
+  /** Do mundo pro quadrado de 1 x 1 da peça. */
+  inverse: THREE.Matrix4;
+  x: number;
+  z: number;
+  r: number;
+}
+
 export interface Night {
   /** Lâmpadas: apagadas de dia, acesas de noite. */
   bulbs: THREE.MeshBasicMaterial;
@@ -33,7 +53,7 @@ export interface Night {
   /** Brilho em volta das lâmpadas (um material só pra todos). */
   halo: THREE.SpriteMaterial;
   halos: THREE.Sprite[];
-  lamps: { light: THREE.PointLight; base: number }[];
+  lamps: Lamp[];
   /** Lâmpadas coloridas (parque): cada cor é um material que acende de noite. */
   glows: Map<string, { material: THREE.MeshBasicMaterial; on: THREE.Color; off: THREE.Color }>;
   /** Círculos de luz no chão em volta das lâmpadas (viram uma malha só). */
@@ -46,6 +66,11 @@ export interface Kit {
   scene: THREE.Scene;
   /** O que nunca se mexe vai aqui e vira poucas malhas no fim (fica leve no celular). */
   statics: THREE.Group;
+  /** Árvores e arbustos: instanciados, com versão de perto e de longe. */
+  forest: Forest;
+  covers: Cover[];
+  /** Pedaços da malha estática (pra trocar o material de quem fica na frente da câmera). */
+  chunks: THREE.Mesh[];
   ticks: Tick[];
   obstacles: Obstacle[];
   walls: Wall[];
@@ -56,12 +81,15 @@ export interface Kit {
   night: Night;
 }
 
-export const createKit = (scene: THREE.Scene, mobile: boolean): Kit => {
+export const createKit = (scene: THREE.Scene, mobile: boolean, forest: Forest): Kit => {
   const statics = new THREE.Group();
   scene.add(statics);
   return {
     scene,
     statics,
+    forest,
+    covers: [],
+    chunks: [],
     ticks: [],
     obstacles: [],
     walls: [],
@@ -111,13 +139,9 @@ export const applyNight = (kit: Kit, night: number) => {
   const lit = Math.max(0, Math.min(1, (night - 0.25) / 0.45));
   kit.night.halo.opacity = lit * 0.85;
   kit.night.halos.forEach((sprite) => (sprite.visible = lit > 0.02));
-  kit.night.poolMaterial.opacity = lit;
+  kit.night.poolMaterial.opacity = lit * 0.7;
   kit.night.glows.forEach(({ material, on, off }) => material.color.lerpColors(off, on, lit));
   PARTY.color.setScalar(0.5 + 0.5 * lit);
-  kit.night.lamps.forEach(({ light, base }) => {
-    light.intensity = base * lit;
-    light.visible = lit > 0.02;
-  });
   kit.night.hooks.forEach((hook) => hook(night));
 };
 
@@ -125,14 +149,13 @@ export const applyNight = (kit: Kit, night: number) => {
 
 const materials = new Map<string, THREE.Material>();
 
-/** Material fosco com sombreamento facetado (o visual low-poly). */
+/** Material fosco. As curvas saem lisas; as caixas continuam com quina. */
 export const lambert = (color: string, emissive?: string, intensity = 1) => {
   const key = `l:${color}:${emissive ?? ''}:${intensity}`;
   let material = materials.get(key);
   if (!material) {
     material = new THREE.MeshLambertMaterial({
       color,
-      flatShading: true,
       emissive: emissive ?? '#000000',
       emissiveIntensity: intensity,
     });
@@ -152,6 +175,7 @@ export const glow = (color: string, opacity = 1) => {
       opacity,
       depthWrite: opacity === 1,
     });
+    if (opacity === 1) material.userData.glow = new THREE.Color(color);
     materials.set(key, material);
   }
   return material;
@@ -179,6 +203,50 @@ export const box = (
   material: THREE.Material,
 ) => {
   const m = new THREE.Mesh(BOX, material);
+  m.scale.set(...size);
+  m.position.set(...position);
+  parent.add(m);
+  return m;
+};
+
+const SOFT = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * Caixa de cantos arredondados (gente e bichos). Recebe os mesmos valores de
+ * `box` e também tem 1 x 1 x 1 de tamanho, então dá pra trocar uma pela outra.
+ */
+/**
+ * Cópia só com posição e normal. (O `clone()` da three remonta a forma do zero
+ * antes de copiar, e o sítio copia milhares de peças.)
+ */
+const copyOf = (source: THREE.BufferGeometry) => {
+  const copy = new THREE.BufferGeometry();
+  const { position, normal } = source.attributes;
+  copy.setAttribute('position', position.clone() as THREE.BufferAttribute);
+  if (normal) copy.setAttribute('normal', normal.clone() as THREE.BufferAttribute);
+  if (source.index) copy.setIndex(source.index);
+  return copy;
+};
+
+export const softBox = (
+  parent: THREE.Object3D,
+  size: [number, number, number],
+  position: [number, number, number],
+  material: THREE.Material,
+) => {
+  const [w, h, d] = size;
+  const small = Math.min(w, h, d);
+  // detalhe miudinho (olho, dente) não ganha nada com canto redondo
+  if (small < 0.045) return box(parent, size, position, material);
+  // tamanhos parecidos dividem o mesmo modelo: a diferença no canto nem se vê
+  const key = size.map((v) => Math.round(Math.log(v) * 8)).join(':');
+  let geometry = SOFT.get(key);
+  if (!geometry) {
+    const rounded = new RoundedBoxGeometry(w, h, d, small > 0.3 ? 2 : 1, small * 0.34);
+    geometry = shared(copyOf(rounded).scale(1 / w, 1 / h, 1 / d));
+    SOFT.set(key, geometry);
+  }
+  const m = new THREE.Mesh(geometry, material);
   m.scale.set(...size);
   m.position.set(...position);
   parent.add(m);
@@ -233,6 +301,12 @@ const tmp = new THREE.Vector3();
 export const toWorld = (g: THREE.Object3D, x: number, z: number, y = 0) => {
   g.updateMatrixWorld(true);
   return g.localToWorld(tmp.set(x, y, z)).clone();
+};
+
+/** Marca um retângulo do chão onde a grama não nasce. */
+export const covered = (kit: Kit, x: number, z: number, w: number, d: number, angle = 0) => {
+  const matrix = new THREE.Matrix4().makeRotationY(angle).scale(new THREE.Vector3(w, 1, d)).setPosition(x, 0, z);
+  kit.covers.push({ inverse: matrix.invert(), x, z, r: Math.hypot(w, d) / 2 });
 };
 
 /** Obstáculo redondo num ponto local do grupo. */
@@ -290,16 +364,73 @@ export const nightLight = (
   intensity = 9,
   distance = 14,
 ) => {
-  // queda física (decay 2): o clarão some suave, sem aquele círculo duro no chão
-  const light = new THREE.PointLight(color, 0, distance * 1.3, 2);
-  light.position.set(...position);
-  parent.add(light);
-  const base = intensity * 3.2;
-  kit.night.lamps.push({ light, base: kit.env.mobile ? base * 0.9 : base });
   const spot = toWorld(parent, position[0], position[2], position[1]);
+  kit.night.lamps.push({
+    position: spot.clone(),
+    color: new THREE.Color(color),
+    base: intensity * 3.2,
+    distance: distance * 1.3,
+  });
   lightPool(kit, spot.x, spot.z, Math.min(7, distance * 0.42), color, 0.4);
-  return light;
 };
+
+/**
+ * As luzes de verdade da noite. O número delas nunca muda: acender ou apagar
+ * uma luz nova obrigaria a placa de vídeo a recompilar todos os materiais, e
+ * era isso que congelava a tela ao anoitecer. Elas passam de um poste pro
+ * outro conforme a pessoa anda.
+ */
+export class LampPool {
+  private lights: THREE.PointLight[];
+  private wanted: (Lamp | null)[];
+  private current: (Lamp | null)[];
+  private next = 0;
+
+  constructor(
+    private kit: Kit,
+    count: number,
+  ) {
+    this.lights = Array.from({ length: count }, () => {
+      // queda física (decay 2): o clarão some suave, sem círculo duro no chão
+      const light = new THREE.PointLight('#ffc977', 0, 18, 2);
+      kit.scene.add(light);
+      return light;
+    });
+    this.wanted = this.lights.map(() => null);
+    this.current = this.lights.map(() => null);
+  }
+
+  update(t: number, dt: number, x: number, z: number) {
+    const lit = Math.max(0, Math.min(1, (this.kit.env.night - 0.25) / 0.45));
+    if (t > this.next) {
+      this.next = t + 0.3;
+      const away = (lamp: Lamp) => Math.hypot(lamp.position.x - x, lamp.position.z - z);
+      const nearest = lit
+        ? [...this.kit.night.lamps].sort((a, b) => away(a) - away(b)).slice(0, this.lights.length)
+        : [];
+      // quem já está acesa fica onde está; as outras vão pros postes que faltam
+      const missing = nearest.filter((lamp) => !this.wanted.includes(lamp));
+      this.wanted = this.wanted.map((lamp) => (lamp && nearest.includes(lamp) ? lamp : (missing.shift() ?? null)));
+    }
+    this.lights.forEach((light, i) => {
+      const lamp = this.wanted[i];
+      if (this.current[i] !== lamp) {
+        // apaga antes de mudar de lugar
+        light.intensity -= Math.max(0.5, light.intensity) * Math.min(1, dt * 8);
+        if (light.intensity > 0.4) return;
+        light.intensity = 0;
+        this.current[i] = lamp;
+        if (lamp) {
+          light.position.copy(lamp.position);
+          light.color.copy(lamp.color);
+          light.distance = lamp.distance;
+        }
+      }
+      const goal = lamp ? lamp.base * lit : 0;
+      light.intensity += (goal - light.intensity) * Math.min(1, dt * 5);
+    });
+  }
+}
 
 /** Lâmpada colorida que fica apagadinha de dia e acende de noite. */
 export const nightGlow = (kit: Kit, color: string) => {
@@ -468,15 +599,27 @@ export const instancedFrom = (template: THREE.Object3D, count: number) => {
 /* ------------------------------------------------------ malha estática */
 
 /** Um material só pra tudo que é fosco e liso: a cor vai em cada vértice. */
-const PAINTED = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const PAINTED = paintedMaterial(false);
+/** O mesmo, mas some (pontilhado) quando fica entre a câmera e o boneco. */
+const PAINTED_PEEK = paintedMaterial(true);
 /** Todas as lampadinhas coloridas juntas: a cor vai no vértice, o brilho acende de noite. */
 const PARTY = new THREE.MeshBasicMaterial({ vertexColors: true, color: '#808080' });
+
+/** Tudo que brilha sozinho e não muda (telas, puxadores, cristais): cor no vértice também. */
+const UNLIT = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+/** Telhado: as águas ganham fileiras de telha. */
+export const roofed = <T extends THREE.Object3D>(object: T) => {
+  object.userData.roof = true;
+  return object;
+};
 
 const isPlain = (material: THREE.Material): material is THREE.MeshLambertMaterial =>
   material instanceof THREE.MeshLambertMaterial &&
   !material.map &&
   !material.vertexColors &&
   !material.transparent &&
+  material.side === THREE.FrontSide &&
   material.emissive.getHex() === 0;
 
 const mergeable = (object: THREE.Object3D): object is THREE.Mesh =>
@@ -486,90 +629,240 @@ const mergeable = (object: THREE.Object3D): object is THREE.Mesh =>
   !(object.material as THREE.MeshBasicMaterial).map &&
   object.visible;
 
+/** Madeira é marrom, pedra é cinza: dá pra saber o acabamento pela cor. */
+const kindOf = ({ r, g, b }: THREE.Color) => {
+  const top = Math.max(r, g, b);
+  const saturation = top > 0 ? (top - Math.min(r, g, b)) / top : 0;
+  if (r >= g && g > b && r < 0.62 && g / r > 0.28 && g / r < 0.72 && b / g < 0.62) return KIND.wood;
+  if (saturation < 0.24 && top > 0.09 && top < 0.42) return KIND.stone;
+  return KIND.plain;
+};
+
+interface Finish {
+  /** Gente, bicho, brinquedo: liso, sem veio nem mancha. */
+  soft?: boolean;
+  /** Altura do chão ali embaixo: o pé das coisas fica mais escuro. */
+  ground?: number;
+}
+
+const pa = new THREE.Vector3();
+const pb = new THREE.Vector3();
+const pc = new THREE.Vector3();
+const face = new THREE.Vector3();
+const axisU = new THREE.Vector3();
+const axisV = new THREE.Vector3();
+const longAxis = new THREE.Vector3();
+const middle = new THREE.Vector3();
+let grainSeed = 0;
+
 /** Copia a geometria já na posição final, pintando os vértices se o material for liso. */
-const prepare = (object: THREE.Mesh, matrix: THREE.Matrix4) => {
+const prepare = (object: THREE.Mesh, matrix: THREE.Matrix4, finish: Finish = {}) => {
   const source = object.geometry as THREE.BufferGeometry;
-  const geometry = source.index ? source.toNonIndexed() : source.clone();
-  Object.keys(geometry.attributes).forEach((name) => {
-    if (name !== 'position' && name !== 'normal') geometry.deleteAttribute(name);
-  });
+  const ready = object.material as THREE.Material;
+  // já passou por aqui antes (cópia "de longe" de um boneco pronto): só reposiciona
+  if ([PAINTED, PAINTED_PEEK, UNLIT, PARTY].includes(ready as THREE.MeshBasicMaterial & THREE.MeshLambertMaterial))
+    return {
+      geometry: new THREE.BufferGeometry().copy(source).applyMatrix4(matrix),
+      material: ready === PAINTED_PEEK ? PAINTED : ready,
+    };
+  const geometry = source.index ? copyOf(source).toNonIndexed() : copyOf(source);
   if (!geometry.attributes.normal) geometry.computeVertexNormals();
   geometry.clearGroups();
   geometry.applyMatrix4(matrix);
   const material = object.material as THREE.Material;
   const party = material.userData.party as THREE.Color | undefined;
-  if (isPlain(material) || party) {
-    const count = geometry.attributes.position.count;
+  const lamp = party ?? (material.userData.glow as THREE.Color | undefined);
+  const count = geometry.attributes.position.count;
+  if (lamp) {
     const colors = new Float32Array(count * 3);
-    const { r, g, b } = party ?? (material as THREE.MeshLambertMaterial).color;
-    for (let i = 0; i < count; i++) {
-      colors[i * 3] = r;
-      colors[i * 3 + 1] = g;
-      colors[i * 3 + 2] = b;
-    }
+    for (let i = 0; i < count; i++) lamp.toArray(colors, i * 3);
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return { geometry, material: (party ? PARTY : PAINTED) as THREE.Material };
+    return { geometry, material: (party ? PARTY : UNLIT) as THREE.Material };
   }
-  return { geometry, material };
+  if (!isPlain(material)) return { geometry, material };
+
+  const { color } = material as THREE.MeshLambertMaterial;
+  const kind = finish.soft ? KIND.soft : kindOf(color);
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  const normal = geometry.attributes.normal as THREE.BufferAttribute;
+  const colors = new Uint16Array(count * 4);
+  const grain = new Float32Array(count * 2);
+  const packed = new Int8Array(count * 4);
+  // sentido da tábua: o lado mais comprido da peça
+  if (!source.boundingBox) source.computeBoundingBox();
+  const size = source.boundingBox!.getSize(pa);
+  const e = matrix.elements;
+  const lengths = [
+    size.x * Math.hypot(e[0], e[1], e[2]),
+    size.y * Math.hypot(e[4], e[5], e[6]),
+    size.z * Math.hypot(e[8], e[9], e[10]),
+  ];
+  const longest = lengths.indexOf(Math.max(...lengths)) * 4;
+  longAxis.set(e[longest], e[longest + 1], e[longest + 2]).normalize();
+  middle.set(e[12], e[13], e[14]);
+  grainSeed = (grainSeed + 0.381966) % 1;
+  const jitter = grainSeed * 40;
+  const roof = object.userData.roof === true;
+  for (let i = 0; i < count; i += 3) {
+    pa.fromBufferAttribute(position, i).sub(middle);
+    pb.fromBufferAttribute(position, i + 1).sub(middle);
+    pc.fromBufferAttribute(position, i + 2).sub(middle);
+    face.crossVectors(axisU.subVectors(pb, pa), axisV.subVectors(pc, pa)).normalize();
+    let shape: number = kind;
+    if (kind === KIND.wood && Math.abs(face.dot(longAxis)) < 0.8) {
+      axisU.copy(longAxis);
+      axisV.crossVectors(face, axisU).normalize();
+    } else {
+      if (Math.abs(face.y) > 0.99) axisU.set(1, 0, 0);
+      else axisU.set(face.z, 0, -face.x).normalize();
+      axisV.crossVectors(face, axisU);
+    }
+    if (roof && face.y > 0.2 && face.y < 0.985) {
+      shape = KIND.roof;
+      axisU.set(face.z, 0, -face.x).normalize();
+      axisV.crossVectors(axisU, face);
+    }
+    for (let k = 0; k < 3; k++) {
+      const p = k === 0 ? pa : k === 1 ? pb : pc;
+      const n = i + k;
+      grain[n * 2] = p.dot(axisU) + jitter;
+      grain[n * 2 + 1] = p.dot(axisV) + (shape === KIND.roof ? 0 : jitter * 0.7);
+      let shade = 1;
+      if (finish.ground !== undefined && normal.getY(n) < 0.7) {
+        const up = Math.max(0, Math.min(1, (p.y + middle.y - finish.ground + 0.05) / 1.1));
+        shade = 0.58 + 0.42 * up * (2 - up);
+        // face virada pra baixo pega menos céu
+        if (normal.getY(n) < -0.5) shade *= 0.72;
+      }
+      colors[n * 4] = Math.min(1, color.r * shade) * 65535;
+      colors[n * 4 + 1] = Math.min(1, color.g * shade) * 65535;
+      colors[n * 4 + 2] = Math.min(1, color.b * shade) * 65535;
+      colors[n * 4 + 3] = shape * 65535;
+      packed[n * 4] = normal.getX(n) * 127;
+      packed[n * 4 + 1] = normal.getY(n) * 127;
+      packed[n * 4 + 2] = normal.getZ(n) * 127;
+    }
+  }
+  geometry.setAttribute('normal', new THREE.BufferAttribute(packed, 4, true));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
+  geometry.setAttribute('grain', new THREE.BufferAttribute(grain, 2));
+  return { geometry, material: PAINTED as THREE.Material };
 };
 
-const flush = (buckets: Map<THREE.Material, THREE.BufferGeometry[]>, parent: THREE.Object3D) => {
+const flush = (
+  buckets: Map<THREE.Material, THREE.BufferGeometry[]>,
+  parent: THREE.Object3D,
+  onMesh?: (m: THREE.Mesh) => void,
+) => {
   buckets.forEach((list, material) => {
     const geometry = mergeGeometries(list, false);
     list.forEach((g) => g.dispose());
     if (!geometry) return;
-    const m = new THREE.Mesh(geometry, material);
+    const m = new THREE.Mesh(geometry, onMesh || material !== PAINTED ? material : PAINTED_PEEK);
     parent.add(m);
+    onMesh?.(m);
   });
 };
 
+/** Lado de cada pedaço da malha estática. Só o que aparece na tela é desenhado. */
+const CHUNK = 36;
+
 /**
- * Junta tudo que é estático em pouquíssimas malhas. O sítio tem milhares
- * de peças; assim ele vira poucas chamadas de desenho (fica leve no celular).
+ * Junta tudo que é estático em poucas malhas, uma por quarteirão do mapa: o
+ * que está atrás da câmera ou longe demais nem chega na placa de vídeo.
  */
-export const mergeStatics = (kit: Kit) => {
+export const mergeStatics = async (kit: Kit, breathe: () => Promise<void>) => {
   const root = kit.statics;
   root.updateMatrixWorld(true);
-  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const cells = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
   const merged: THREE.Mesh[] = [];
+  const list: THREE.Mesh[] = [];
   const visit = (object: THREE.Object3D) => {
     if (object.userData.live) return;
-    if (mergeable(object)) {
-      const { geometry, material } = prepare(object, object.matrixWorld);
-      const list = buckets.get(material) ?? [];
-      list.push(geometry);
-      buckets.set(material, list);
-      merged.push(object);
-    }
+    if (mergeable(object)) list.push(object);
     object.children.forEach(visit);
   };
   visit(root);
+  const box3 = new THREE.Box3();
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  for (const object of list) {
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+    box3.copy(object.geometry.boundingBox!).applyMatrix4(object.matrixWorld);
+    box3.getCenter(center);
+    box3.getSize(size);
+    const ground = terrainHeight(center.x, center.z);
+    const wide = Math.max(size.x, size.z) > 60;
+    const { geometry, material } = prepare(object, object.matrixWorld, wide ? {} : { ground });
+    // o que é fosco vai por quarteirão; vidro, brilho e luz são poucos e ficam juntos
+    const key =
+      material === PAINTED ? `${Math.floor(center.x / CHUNK)}:${Math.floor(center.z / CHUNK)}` : 'resto';
+    const cell = cells.get(key) ?? new Map<THREE.Material, THREE.BufferGeometry[]>();
+    cells.set(key, cell);
+    cell.set(material, [...(cell.get(material) ?? []), geometry]);
+    // piso, casa, pedra: marca onde a grama não pode furar
+    if (Math.min(size.x, size.z) > 0.7 && box3.min.y < ground + 0.5 && box3.max.y > ground - 0.1) {
+      const b = object.geometry.boundingBox!;
+      const local = new THREE.Matrix4()
+        .makeScale(b.max.x - b.min.x || 1, b.max.y - b.min.y || 1, b.max.z - b.min.z || 1)
+        .setPosition((b.max.x + b.min.x) / 2, (b.max.y + b.min.y) / 2, (b.max.z + b.min.z) / 2);
+      kit.covers.push({
+        inverse: local.premultiply(object.matrixWorld).invert(),
+        x: center.x,
+        z: center.z,
+        r: Math.hypot(size.x, size.z) / 2,
+      });
+    }
+    merged.push(object);
+    await breathe();
+  }
   merged.forEach((object) => {
     object.removeFromParent();
     if (!SHARED.has(object.geometry)) object.geometry.dispose();
   });
-  flush(buckets, kit.scene);
+  for (const cell of cells.values()) {
+    flush(cell, kit.scene, (m) => {
+      m.matrixAutoUpdate = false;
+      m.geometry.computeBoundingBox();
+      if (m.material === PAINTED) kit.chunks.push(m);
+    });
+    await breathe();
+  }
+};
+
+const probe = new THREE.Box3();
+/** Quarteirões em volta da câmera usam o material que abre o buraco; os outros, o mais leve. */
+export const peekChunks = (kit: Kit, camera: THREE.Vector3, reach: number) => {
+  for (const chunk of kit.chunks) {
+    const near = probe.copy(chunk.geometry.boundingBox!).expandByScalar(reach).containsPoint(camera);
+    chunk.material = near ? PAINTED_PEEK : PAINTED;
+  }
 };
 
 /**
  * Junta os pedaços de cada grupo que se mexe (bicho, bugue, boneco): cada
  * grupo vira uma malha só, mas continua podendo girar e andar.
  */
-export const bake = (group: THREE.Object3D) => {
+export const bake = (group: THREE.Object3D, finish: Finish = {}) => {
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const merged: THREE.Mesh[] = [];
   group.children.forEach((child) => {
     if (mergeable(child) && !child.userData.keep) {
       child.updateMatrix();
-      const { geometry, material } = prepare(child, child.matrix);
+      const { geometry, material } = prepare(child, child.matrix, finish);
       const list = buckets.get(material) ?? [];
       list.push(geometry);
       buckets.set(material, list);
       merged.push(child);
     }
   });
-  group.children.filter((child) => !mergeable(child) || child.userData.keep).forEach(bake);
-  if (merged.length < 2) return;
+  group.children
+    .filter((child) => !mergeable(child) || child.userData.keep)
+    .forEach((child) => bake(child, finish));
+  if (merged.length < 2) {
+    buckets.forEach((list) => list.forEach((g) => g.dispose()));
+    return;
+  }
   merged.forEach((object) => {
     object.removeFromParent();
     if (!SHARED.has(object.geometry)) object.geometry.dispose();
@@ -578,14 +871,14 @@ export const bake = (group: THREE.Object3D) => {
 };
 
 /** Uma cópia do grupo inteiro numa malha só (versão "de longe", sem animação). */
-export const flatten = (group: THREE.Object3D) => {
+export const flatten = (group: THREE.Object3D, finish: Finish = {}) => {
   group.updateMatrixWorld(true);
   const inverse = group.matrixWorld.clone().invert();
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const matrix = new THREE.Matrix4();
-  group.traverse((child) => {
+  group.traverseVisible((child) => {
     if (!mergeable(child)) return;
-    const { geometry, material } = prepare(child, matrix.multiplyMatrices(inverse, child.matrixWorld));
+    const { geometry, material } = prepare(child, matrix.multiplyMatrices(inverse, child.matrixWorld), finish);
     const list = buckets.get(material) ?? [];
     list.push(geometry);
     buckets.set(material, list);
@@ -612,25 +905,27 @@ interface Particle {
   gravity: number;
   grow: number;
   size: number;
-  spin: number;
 }
 
 const MAX_PARTICLES = 420;
 
-/** Quadradinhos de fumaça, poeira, respingo e confete: tudo numa malha só. */
+/** Bolinhas macias de fumaça, poeira, respingo e confete: tudo numa malha só, sempre de frente. */
 export class Particles {
   private active: Particle[] = [];
   private pool: Particle[] = [];
   private mesh: THREE.InstancedMesh;
   private matrix = new THREE.Matrix4();
-  private quaternion = new THREE.Quaternion();
-  private euler = new THREE.Euler();
   private scale = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     this.mesh = new THREE.InstancedMesh(
-      BOX,
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }),
+      shared(new THREE.PlaneGeometry(1.7, 1.7)),
+      new THREE.MeshBasicMaterial({
+        map: softDotTexture(),
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+      }),
       MAX_PARTICLES,
     );
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 3), 3);
@@ -662,7 +957,6 @@ export class Particles {
       gravity: 0,
       grow: 0,
       size: 0.2,
-      spin: 0,
     };
     if (Array.isArray(position)) particle.position.set(...position);
     else particle.position.copy(position);
@@ -672,7 +966,6 @@ export class Particles {
     particle.gravity = options.gravity ?? 0;
     particle.grow = options.grow ?? 0;
     particle.size = options.size ?? 0.2;
-    particle.spin = Math.random() * 3;
     this.active.push(particle);
   }
 
@@ -690,7 +983,7 @@ export class Particles {
     }
   }
 
-  update(dt: number) {
+  update(dt: number, facing: THREE.Quaternion) {
     let n = 0;
     for (let i = this.active.length - 1; i >= 0; i--) {
       const particle = this.active[i];
@@ -702,16 +995,16 @@ export class Particles {
       }
       particle.velocity.y -= particle.gravity * dt;
       particle.position.addScaledVector(particle.velocity, dt);
-      particle.spin += dt * 2;
       const k = particle.life / particle.maxLife;
       const size = Math.max(0.01, particle.size * (k + particle.grow * (1 - k)));
-      this.quaternion.setFromEuler(this.euler.set(particle.spin, particle.spin * 0.7, 0));
-      this.matrix.compose(particle.position, this.quaternion, this.scale.setScalar(size));
+      this.matrix.compose(particle.position, facing, this.scale.setScalar(size));
       this.mesh.setMatrixAt(n, this.matrix);
       this.mesh.setColorAt(n, particle.color);
       n++;
     }
     this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (!n) return;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }

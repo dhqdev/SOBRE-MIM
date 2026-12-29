@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { groundHeight, groundNormal, terrainHeight } from './terrain';
 import {
   box,
+  covered,
   faceTo,
   footing,
   glow,
@@ -13,6 +14,7 @@ import {
   nightGlow,
   mesh,
   nightLight,
+  roofed,
   seeded,
   shared,
   solid,
@@ -28,6 +30,7 @@ import {
   makeMilestoneTexture,
   makeSignTexture,
 } from './textures';
+import { EGGS } from './stations';
 
 /** Construções do sítio. As que reagem à visita devolvem um "gancho". */
 
@@ -83,7 +86,7 @@ const gableRoof = (parent: THREE.Object3D, w: number, d: number, h: number, y: n
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
   geometry.translate(0, 0, -w / 2);
   geometry.rotateY(Math.PI / 2);
-  return mesh(parent, geometry, lambert(color), [0, y, 0]);
+  return roofed(mesh(parent, geometry, lambert(color), [0, y, 0]));
 };
 
 /* ------------------------------------------------------------------ luzes */
@@ -162,7 +165,7 @@ export const welcomeBoard = (kit: Kit, x: number, z: number, faceX: number, face
       'Desça a colina e visite',
       'cada ponto roxo. Monte',
       'nos bichos, pegue o bugue',
-      'e ache os 12 ovos de ouro!',
+      `e ache os ${EGGS.length} ovos de ouro!`,
     ],
     3.4,
     [0, 1.95, 0.02],
@@ -212,6 +215,7 @@ export const farmhouse = (kit: Kit, x: number, z: number, faceX: number, faceZ: 
     box(g, [0.2, 2.6, 0.2], [sx, 1.6, D / 2 + 1.8], lambert('#f4ead8'));
   const porchRoof = box(g, [W + 0.4, 0.16, 3], [0, 3.05, D / 2 + 0.75], lambert('#a8452f'));
   porchRoof.rotation.x = 0.18;
+  roofed(porchRoof);
   for (const sx of [-W / 2 + 0.2, W / 2 - 0.2]) {
     box(g, [0.08, 0.6, 2.4], [sx, 0.85, D / 2 + 0.7], lambert('#f4ead8'));
   }
@@ -443,7 +447,7 @@ export const commitGrid = (kit: Kit, x: number, z: number, angle: number) => {
   const rows = 7;
   const grid = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.42, 0.08, 0.42),
-    new THREE.MeshLambertMaterial({ flatShading: true }),
+    new THREE.MeshLambertMaterial(),
     cols * rows,
   );
   const matrix = new THREE.Matrix4();
@@ -463,6 +467,8 @@ export const commitGrid = (kit: Kit, x: number, z: number, angle: number) => {
     }
   }
   const levels = ['#2b3a2b', '#0e4429', '#006d32', '#26a641', '#39d353'].map((v) => new THREE.Color(v));
+  base.forEach((value, i) => grid.setColorAt(i, levels[value]));
+  covered(kit, x, z, cols * 0.5 + 0.6, rows * 0.5 + 0.6, angle);
   kit.scene.add(grid);
   let next = 0;
   kit.ticks.push((t) => {
@@ -552,7 +558,7 @@ export const barn = (kit: Kit, x: number, z: number, faceX: number, faceZ: numbe
   const roofGeometry = new THREE.ExtrudeGeometry(shape, { depth: W + 0.8, bevelEnabled: false });
   roofGeometry.translate(0, 0, -(W + 0.8) / 2);
   roofGeometry.rotateY(Math.PI / 2);
-  mesh(g, roofGeometry, lambert('#5b5f6b'), [0, 4.55, 0]);
+  roofed(mesh(g, roofGeometry, lambert('#5b5f6b'), [0, 4.55, 0]));
   // empena da frente e de trás (triângulo vermelho por baixo do telhado)
   for (const sz of [D / 2 - 0.02, -D / 2 + 0.02]) {
     const gable = new THREE.Shape();
@@ -1140,7 +1146,7 @@ export const pigsty = (kit: Kit, rect: { x: number; z: number; w: number; d: num
   mud.rotateX(-Math.PI / 2);
   const puddle = new THREE.Mesh(
     mud,
-    new THREE.MeshPhongMaterial({ color: '#5a3d24', shininess: 70, flatShading: true }),
+    new THREE.MeshPhongMaterial({ color: '#5a3d24', shininess: 70 }),
   );
   puddle.position.set(rect.x + 1.5, y + 0.06, rect.z + 1);
   puddle.scale.set(3, 1, 2);
@@ -1328,7 +1334,7 @@ export const goldenEgg = (kit: Kit, x: number, z: number) => {
   const egg = mesh(
     kit.scene,
     SPHERE,
-    new THREE.MeshPhongMaterial({ color: '#ffcf33', emissive: '#7a5200', shininess: 90, flatShading: true }),
+    new THREE.MeshPhongMaterial({ color: '#ffcf33', emissive: '#7a5200', shininess: 90 }),
     [x, base + 0.6, z],
   );
   egg.scale.set(0.3, 0.4, 0.3);

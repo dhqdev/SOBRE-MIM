@@ -322,7 +322,7 @@ const hangar = (kit: Kit) => {
   // abóbada (meio cilindro deitado), aberta pro pátio (norte)
   const shell = new THREE.CylinderGeometry(w / 2, w / 2, d, 20, 1, true, -Math.PI / 2, Math.PI);
   shell.rotateX(-Math.PI / 2);
-  const arch = mesh(g, shell, new THREE.MeshLambertMaterial({ color: '#b7bcc4', flatShading: true, side: THREE.DoubleSide }), [
+  const arch = mesh(g, shell, new THREE.MeshLambertMaterial({ color: '#b7bcc4', side: THREE.DoubleSide }), [
     0,
     0,
     0,
@@ -573,13 +573,18 @@ const floodlight = (kit: Kit, x: number, z: number, withLight: boolean) => {
 };
 
 /** Monta o aeroporto inteiro. */
-export const buildAirport = (kit: Kit) => {
+export const buildAirport = async (kit: Kit, breathe: () => Promise<void>) => {
   const mobile = kit.env.mobile;
   pavement(kit);
+  await breathe();
   runwayLights(kit);
+  await breathe();
   controlTower(kit);
+  await breathe();
   terminal(kit);
+  await breathe();
   hangar(kit);
+  await breathe();
   airliner(kit, -44, -229, 0);
   windsock(kit, -96, -244);
   windsock(kit, 104, -279);

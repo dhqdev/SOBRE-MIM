@@ -5,7 +5,7 @@ import { bake, box, glow, instancedFrom, lambert, mesh, type Kit } from './props
 /** Vida em volta: passarinhos, nuvens, peixes, borboletas e vaga-lumes. */
 
 export const birds = (kit: Kit, count: number) => {
-  const material = new THREE.MeshLambertMaterial({ color: '#f4f0ff', flatShading: true });
+  const material = new THREE.MeshLambertMaterial({ color: '#f4f0ff' });
   const flock: THREE.Group[] = [];
   for (let i = 0; i < count; i++) {
     const bird = new THREE.Group();
@@ -39,47 +39,6 @@ export const birds = (kit: Kit, count: number) => {
   }
   // de noite os passarinhos vão dormir
   kit.night.hooks.push((night) => flock.forEach((bird) => (bird.visible = night < 0.6)));
-};
-
-export const clouds = (kit: Kit, count: number, rand: () => number) => {
-  const material = new THREE.MeshLambertMaterial({
-    color: '#ffffff',
-    flatShading: true,
-    emissive: '#ffffff',
-    emissiveIntensity: 0.25,
-  });
-  const day = new THREE.Color('#ffffff');
-  const dark = new THREE.Color('#4a5278');
-  const pink = new THREE.Color('#ff9fb0');
-  const white = new THREE.Color('#ffffff');
-  const orange = new THREE.Color('#ff8a4a');
-  let last = -1;
-  // no pôr do sol as nuvens ficam rosadas e com a barriga laranja
-  kit.ticks.push(() => {
-    const { night, dusk } = kit.env;
-    const key = night * 1000 + dusk;
-    if (Math.abs(key - last) < 0.001) return;
-    last = key;
-    material.color.lerpColors(day, dark, night).lerp(pink, dusk * 0.75);
-    material.emissive.copy(white).lerp(orange, dusk);
-    material.emissiveIntensity = 0.25 * (1 - night) + dusk * 0.3;
-  });
-  const puff = new THREE.IcosahedronGeometry(1, 1);
-  for (let i = 0; i < count; i++) {
-    const cloud = new THREE.Group();
-    const parts = 3 + Math.floor(rand() * 3);
-    for (let p = 0; p < parts; p++) {
-      const m = mesh(cloud, puff, material, [p * 3 - parts * 1.5, rand() * 1.4, rand() * 2]);
-      m.scale.set(2.4 + rand() * 1.8, 1.5 + rand() * 0.8, 2 + rand() * 1.2);
-    }
-    const z = -170 + rand() * 280;
-    const y = 42 + rand() * 18;
-    const speed = 1 + rand() * 1.5;
-    const offset = rand() * 420;
-    bake(cloud);
-    kit.scene.add(cloud);
-    kit.ticks.push((t) => cloud.position.set(((t * speed + offset) % 420) - 210, y, z));
-  }
 };
 
 /** Peixinho que pula fora d'água de vez em quando. */

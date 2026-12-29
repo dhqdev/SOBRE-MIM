@@ -141,7 +141,7 @@ export class Buggy {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.scale.set(2.2, 3.3, 1);
-    kit.scene.add(this.shadow);
+    if (kit.env.mobile) kit.scene.add(this.shadow);
     bake(this.root);
     this.place(0, 0);
   }

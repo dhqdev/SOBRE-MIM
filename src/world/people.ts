@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { groundHeight, WATER_Y } from './terrain';
-import { bake, box, group, keep, lambert, live, mesh, shared, solid, type Kit, type Obstacle } from './props';
+import { bake, flatten, box, group, keep, lambert, live, mesh, shared, softBox, solid, type Kit, type Obstacle } from './props';
 import { cottage } from './buildings';
 import { makeBubble } from './textures';
 
@@ -430,34 +430,34 @@ const METAL = lambert('#8a8a9a');
 const tool = (arm: THREE.Group, job: Job) => {
   switch (job) {
     case 'enxada':
-      box(arm, [0.07, 1.6, 0.07], [0, -1.05, 0.05], WOOD);
-      box(arm, [0.4, 0.08, 0.32], [0, -1.82, 0.16], METAL);
+      softBox(arm, [0.07, 1.6, 0.07], [0, -1.05, 0.05], WOOD);
+      softBox(arm, [0.4, 0.08, 0.32], [0, -1.82, 0.16], METAL);
       break;
     case 'regar':
-      box(arm, [0.3, 0.3, 0.42], [0, -0.82, 0.06], CAN);
-      box(arm, [0.07, 0.07, 0.4], [0, -0.78, 0.4], CAN).rotation.x = -0.5;
-      box(arm, [0.05, 0.22, 0.05], [0, -0.6, 0.06], CAN);
+      softBox(arm, [0.3, 0.3, 0.42], [0, -0.82, 0.06], CAN);
+      softBox(arm, [0.07, 0.07, 0.4], [0, -0.78, 0.4], CAN).rotation.x = -0.5;
+      softBox(arm, [0.05, 0.22, 0.05], [0, -0.6, 0.06], CAN);
       break;
     case 'tratar':
-      box(arm, [0.34, 0.36, 0.34], [0, -0.86, 0.04], lambert('#d9b45a'));
+      softBox(arm, [0.34, 0.36, 0.34], [0, -0.86, 0.04], lambert('#d9b45a'));
       break;
     case 'varrer':
-      box(arm, [0.06, 1.5, 0.06], [0, -1.0, 0], WOOD);
-      box(arm, [0.55, 0.26, 0.14], [0, -1.8, 0], lambert('#d9b45a'));
+      softBox(arm, [0.06, 1.5, 0.06], [0, -1.0, 0], WOOD);
+      softBox(arm, [0.55, 0.26, 0.14], [0, -1.8, 0], lambert('#d9b45a'));
       break;
     case 'pescar': {
       const rod = keep(new THREE.Group());
       rod.position.set(0, -0.62, 0);
       rod.rotation.x = -1.25;
       arm.add(rod);
-      box(rod, [0.05, 2.8, 0.05], [0, -1.35, 0], lambert('#3b3350'));
-      box(rod, [0.1, 0.1, 0.12], [0, -0.1, 0.06], lambert('#2a2a33'));
-      bake(rod);
+      softBox(rod, [0.05, 2.8, 0.05], [0, -1.35, 0], lambert('#3b3350'));
+      softBox(rod, [0.1, 0.1, 0.12], [0, -0.1, 0.06], lambert('#2a2a33'));
+      bake(rod, { soft: true });
       break;
     }
     case 'pintar':
-      box(arm, [0.04, 0.38, 0.04], [0, -0.82, 0.04], WOOD);
-      box(arm, [0.06, 0.08, 0.06], [0, -1.02, 0.04], lambert('#a78bfa'));
+      softBox(arm, [0.04, 0.38, 0.04], [0, -0.82, 0.04], WOOD);
+      softBox(arm, [0.06, 0.08, 0.06], [0, -1.02, 0.04], lambert('#a78bfa'));
       break;
     default:
       break;
@@ -477,41 +477,41 @@ const buildBody = (kit: Kit, look: Look, job: Job) => {
     const hip = new THREE.Group();
     hip.position.set(side, 0.76, 0);
     body.add(hip);
-    box(hip, [0.28, 0.6, 0.3], [0, -0.3, 0], look.skirt ? skin : pants);
-    box(hip, [0.3, 0.16, 0.4], [0, -0.68, 0.05], lambert('#3b2a1e'));
+    softBox(hip, [0.28, 0.6, 0.3], [0, -0.3, 0], look.skirt ? skin : pants);
+    softBox(hip, [0.3, 0.16, 0.4], [0, -0.68, 0.05], lambert('#3b2a1e'));
     return hip;
   });
   const torso = new THREE.Group();
   torso.position.y = 0.76;
   body.add(torso);
-  box(torso, [0.76, 0.76, 0.44], [0, 0.4, 0], shirt);
-  if (look.skirt) box(torso, [0.84, 0.46, 0.5], [0, -0.1, 0], pants);
-  else box(torso, [0.78, 0.14, 0.46], [0, 0.04, 0], pants);
-  if (job === 'vender') box(torso, [0.6, 0.66, 0.04], [0, 0.22, 0.23], lambert('#fffdf6'));
+  softBox(torso, [0.76, 0.76, 0.44], [0, 0.4, 0], shirt);
+  if (look.skirt) softBox(torso, [0.84, 0.46, 0.5], [0, -0.1, 0], pants);
+  else softBox(torso, [0.78, 0.14, 0.46], [0, 0.04, 0], pants);
+  if (job === 'vender') softBox(torso, [0.6, 0.66, 0.04], [0, 0.22, 0.23], lambert('#fffdf6'));
   // cabeça
-  box(torso, [0.66, 0.62, 0.62], [0, 1.12, 0], skin);
-  box(torso, [0.7, 0.18, 0.66], [0, 1.47, -0.02], hair);
-  box(torso, [0.7, 0.42, 0.14], [0, 1.24, -0.27], hair);
-  for (const side of [-0.14, 0.14]) box(torso, [0.09, 0.12, 0.04], [side, 1.15, 0.32], lambert('#1a1326'));
-  box(torso, [0.14, 0.04, 0.04], [0, 0.97, 0.32], lambert('#9b4a3a'));
-  if (look.skirt && !look.hat) box(torso, [0.3, 0.3, 0.3], [0, 1.55, -0.3], hair);
+  softBox(torso, [0.66, 0.62, 0.62], [0, 1.12, 0], skin);
+  softBox(torso, [0.7, 0.18, 0.66], [0, 1.47, -0.02], hair);
+  softBox(torso, [0.7, 0.42, 0.14], [0, 1.24, -0.27], hair);
+  for (const side of [-0.14, 0.14]) softBox(torso, [0.09, 0.12, 0.04], [side, 1.15, 0.32], lambert('#1a1326'));
+  softBox(torso, [0.14, 0.04, 0.04], [0, 0.97, 0.32], lambert('#9b4a3a'));
+  if (look.skirt && !look.hat) softBox(torso, [0.3, 0.3, 0.3], [0, 1.55, -0.3], hair);
   const hatColor = lambert(look.hatColor ?? '#e6c36a');
   if (look.hat === 'palha') {
     mesh(torso, shared(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 12)), hatColor, [0, 1.56, 0]);
     mesh(torso, shared(new THREE.CylinderGeometry(0.34, 0.38, 0.3, 10)), hatColor, [0, 1.72, 0]);
   } else if (look.hat === 'bone') {
-    box(torso, [0.7, 0.2, 0.68], [0, 1.58, -0.01], hatColor);
-    box(torso, [0.6, 0.06, 0.34], [0, 1.5, 0.45], hatColor);
+    softBox(torso, [0.7, 0.2, 0.68], [0, 1.58, -0.01], hatColor);
+    softBox(torso, [0.6, 0.06, 0.34], [0, 1.5, 0.45], hatColor);
   } else if (look.hat === 'lenco') {
-    box(torso, [0.72, 0.2, 0.68], [0, 1.52, -0.02], hatColor);
-    box(torso, [0.2, 0.3, 0.1], [0, 1.3, -0.36], hatColor);
+    softBox(torso, [0.72, 0.2, 0.68], [0, 1.52, -0.02], hatColor);
+    softBox(torso, [0.2, 0.3, 0.1], [0, 1.3, -0.36], hatColor);
   }
   const arms = [-0.5, 0.5].map((side, i) => {
     const shoulder = new THREE.Group();
     shoulder.position.set(side, 0.7, 0);
     torso.add(shoulder);
-    box(shoulder, [0.22, 0.6, 0.26], [0, -0.28, 0], shirt);
-    box(shoulder, [0.2, 0.16, 0.22], [0, -0.64, 0], skin);
+    softBox(shoulder, [0.22, 0.6, 0.26], [0, -0.28, 0], shirt);
+    softBox(shoulder, [0.2, 0.16, 0.22], [0, -0.64, 0], skin);
     if (i === 1) tool(shoulder, job);
     return shoulder;
   });
@@ -519,13 +519,13 @@ const buildBody = (kit: Kit, look: Look, job: Job) => {
   const crate = keep(new THREE.Group());
   crate.position.set(0, 0.42, 0.55);
   torso.add(crate);
-  box(crate, [0.7, 0.55, 0.5], [0, 0, 0], lambert('#b8874e'));
-  box(crate, [0.74, 0.08, 0.54], [0, 0.18, 0], lambert('#8a5a34'));
-  box(crate, [0.5, 0.2, 0.35], [0, 0.35, 0], lambert('#e6c36a'));
+  softBox(crate, [0.7, 0.55, 0.5], [0, 0, 0], lambert('#b8874e'));
+  softBox(crate, [0.74, 0.08, 0.54], [0, 0.18, 0], lambert('#8a5a34'));
+  softBox(crate, [0.5, 0.2, 0.35], [0, 0.35, 0], lambert('#e6c36a'));
   crate.visible = false;
   bake(crate);
   if (look.kid) root.scale.setScalar(0.7);
-  bake(root);
+  bake(root, { soft: true });
   return { root, body, torso, legs, arms, crate };
 };
 
@@ -560,6 +560,8 @@ export const fishingLine = (kit: Kit) => {
 class Villager {
   readonly root: THREE.Group;
   private rig: ReturnType<typeof buildBody>;
+  /** Versão de uma malha só, pra quando está longe da câmera. */
+  private distant: THREE.Group;
   x: number;
   z: number;
   angle = 0;
@@ -587,6 +589,9 @@ class Villager {
   ) {
     this.rig = buildBody(kit, spec.look, spec.job);
     this.root = this.rig.root;
+    this.distant = flatten(this.root, { soft: true });
+    this.distant.visible = false;
+    kit.scene.add(this.distant);
     const first = spec.spots[0];
     // começa já no serviço (de dia) ou em casa (de noite)
     this.x = first.x;
@@ -661,7 +666,7 @@ class Villager {
         if (night && this.door) {
           this.inside = true;
           this.hush();
-          this.root.visible = false;
+          this.root.visible = this.distant.visible = false;
           this.obstacle.r = 0;
           if (this.fishing) this.fishing.line.visible = this.fishing.bobber.visible = false;
           return;
@@ -689,8 +694,14 @@ class Villager {
     this.obstacle.z = this.z;
     this.obstacle.r = kid ? 0.3 : 0.42;
 
-    const far = Math.hypot(camera.x - this.x, camera.z - this.z) > 75;
+    const away = Math.hypot(camera.x - this.x, camera.z - this.z);
+    const far = away > 40;
     this.root.visible = !far;
+    this.distant.visible = far && away < 170;
+    if (this.distant.visible) {
+      this.distant.position.set(this.x, groundHeight(this.x, this.z), this.z);
+      this.distant.rotation.y = this.angle;
+    }
     const working = !this.walking && !this.talking && !night;
     if (this.fishing) this.updateFishing(t, working && !far);
     if (far) return;

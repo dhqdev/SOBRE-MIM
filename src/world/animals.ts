@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAKE, WATER_Y, canStand, groundHeight } from './terrain';
-import { bake, box, collide, flatten, lambert, mesh, shared, type Kit } from './props';
+import { bake, collide, flatten, lambert, mesh, shared, softBox as box, type Kit } from './props';
 
 /**
  * Os bichos do sítio. Cada um passeia sozinho pela sua área; cavalo, vaca,
@@ -28,7 +28,7 @@ interface Rig {
   tail?: THREE.Group;
 }
 
-const SPHERE = shared(new THREE.IcosahedronGeometry(1, 1));
+const SPHERE = shared(new THREE.IcosahedronGeometry(1, 2));
 const CYL = shared(new THREE.CylinderGeometry(1, 1, 1, 8));
 
 const leg = (
@@ -398,10 +398,10 @@ export class Animal {
   ) {
     this.spec = SPECS[kind](variant);
     this.rig = this.spec.build();
-    this.far = flatten(this.rig.root);
+    this.far = flatten(this.rig.root, { soft: true });
     this.far.visible = false;
     kit.scene.add(this.far);
-    bake(this.rig.root);
+    bake(this.rig.root, { soft: true });
     kit.scene.add(this.rig.root);
     const [sx, sz] = start ?? this.randomPoint();
     this.x = sx;
@@ -415,7 +415,8 @@ export class Animal {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.scale.set(this.spec.radius * 0.9, this.spec.radius * 1.3, 1);
-    if (kind !== 'pato') kit.scene.add(this.shadow);
+    // no computador a sombra é a do sol; no celular, este borrão embaixo do bicho
+    if (kind !== 'pato' && kit.env.mobile) kit.scene.add(this.shadow);
     this.place(0);
   }
 

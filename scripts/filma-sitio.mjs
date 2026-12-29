@@ -40,16 +40,24 @@ window.__film = (dt, o) => {
   const t = kit.time.value;
   state.hour = o.hour;
   kit.ticks.forEach((tick) => tick(t, dt));
-  kit.particles.update(dt);
   step(dt, t);
   camera.fov = o.fov;
   camera.aspect = canvas.width / canvas.height;
   camera.position.set(...o.pos);
   camera.lookAt(...o.look);
   camera.updateProjectionMatrix();
+  kit.particles.update(dt, camera.quaternion);
   sky.update(o.hour, camera.position, t);
   applyNight(kit, 1 - sky.day);
   kit.env.dusk = sky.twilight;
+  // os postes acesos e a sombra são os de onde a câmera olha
+  lamps.update(t, dt, o.look[0], o.look[2]);
+  nextTidy = 0;
+  tidy(t, dt);
+  grass.mesh.visible = true;
+  grass.update(camera);
+  sky.aimSun(shadowFocus.set(o.look[0], 0, o.look[2]), SHADOW.reach, SHADOW.size);
+  renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   return canvas.toDataURL('image/jpeg', 0.96);
 };
@@ -69,7 +77,7 @@ const open = async (viewport, folder) => {
     await route.fulfill({ response, body });
   });
   await page.goto(`${base}/sitio`);
-  await page.waitForFunction(() => window.__film);
+  await page.waitForFunction(() => window.__film && window.__sitio);
   const shoot = async (dt, options, file) => {
     const image = await page.evaluate(([step, o]) => window.__film(step, o), [dt, options]);
     if (file) writeFileSync(join(folder, file), Buffer.from(image.split(',')[1], 'base64'));
@@ -87,7 +95,7 @@ const shootTime = async ([name, hour]) => {
   await still.warmUp({ ...CAMERA, hour });
   await still.shoot(0, { ...CAMERA, hour }, 'paisagem.jpg');
   await still.page.close();
-  ffmpeg('-i', join(folder, 'paisagem.jpg'), '-quality', '78', `${target}/${name}.webp`);
+  ffmpeg('-i', join(folder, 'paisagem.jpg'), '-quality', '70', `${target}/${name}.webp`);
 
   // O filme tem a mesma largura de vista da paisagem, com menos altura.
   const share = FILM.height / FILM.width / (STILL.height / STILL.width);
@@ -109,7 +117,7 @@ const shootTime = async ([name, hour]) => {
     ...[...frames, '-start_number', String(BLEND), '-i', input],
     ...[...frames, '-t', String(BLEND / FPS), '-i', input],
     ...['-filter_complex', `[0]settb=1/${FPS}[a];[1]settb=1/${FPS}[b];[a][b]${fade},format=yuv420p`],
-    ...['-c:v', 'libx264', '-preset', 'veryslow', '-crf', '30', '-movflags', '+faststart'],
+    ...['-c:v', 'libx264', '-preset', 'veryslow', '-crf', '32', '-movflags', '+faststart'],
     `${target}/janela-${name}.mp4`,
   );
   rmSync(folder, { recursive: true });
